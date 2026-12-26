@@ -5,7 +5,8 @@
 - **Project root:** `F:\Opencode_Project1\AI_Notes1`
 - **Flutter app:** `F:\Opencode_Project1\AI_Notes1\app` (Android + iOS only)
 - **Roadmap copies:** `AI_Notes1\local-ai-notes-roadmap.md` and `F:\Opencode_Project1\local-ai-notes-roadmap.md` (Phase 0 and Phase 1 checked; original in `C:\Users\Lenovo\.opencode\plan\` untouched)
-- **Workspace:** `F:\Opencode_Project1` is not a git repository; no commits were made. This file is the checkpoint.
+- **Git repository:** `F:\Opencode_Project1\AI_Notes1` (branch `main`, remote `origin` = `https://github.com/Amolghayal111/local_ai_notes.git` — **private** repo under `Amolghayal111`). This file is the checkpoint.
+- **Commit policy:** after every successful build + test cycle (`dart format`, `flutter analyze`, `flutter test`, and APK build/smoke when applicable), update this `build.md` and commit + push to `origin/main`.
 - **Locked defaults:** offline-first, local-only MVP, no login, English-first, push-to-talk voice later, on-demand models; `FEATURE_CLOUD_AI`, `FEATURE_SYNC`, `FEATURE_VOICE`, `FEATURE_LOCAL_MODEL` all default `false`.
 
 ---
@@ -128,4 +129,19 @@
 - Do not weaken `AppLogger`: no note content, titles, tags, transcripts, emails, tokens, or IDs in logs; whitelisted keys only.
 - Do not add `sqlite3_flutter_libs`; keep `package:material_ui/material_ui.dart` imports. Run build_runner with plain `dart run build_runner build`.
 - Phase 2 starts from `lib/domain/repositories/notes_repository.dart` + providers (not Drift directly), adds the local rule parser/FAQ matcher and confirmation-gated assistant actions, and updates the Assistant tab placeholder. Do not start Phase 2 before reading this log and the roadmap.
-- All project files are under `F:\Opencode_Project1\AI_Notes1`, except the explicitly requested root roadmap copy at `F:\Opencode_Project1\local-ai-notes-roadmap.md`.
+- All project files are under `F:\Opencode_Project1\AI_Notes1`, except the explicitly requested root roadmap copy at `F:\Opencode_Project1\local-ai-notes-roadmap.md` (outside the repo; keep it in sync with `AI_Notes1\local-ai-notes-roadmap.md`).
+
+---
+
+## Repository & Commit Log
+
+- **Remote:** `https://github.com/Amolghayal111/local_ai_notes.git` (private, default branch `main`, owner `Amolghayal111`).
+- **Scope:** repo root is `F:\Opencode_Project1\AI_Notes1` — `app/` (Flutter project), `build.md`, `local-ai-notes-roadmap.md`, `artifacts/` (screenshots), `.gitignore`.
+- **Ignored:** `app/build/`, `.dart_tool/`, `app/android/.gradle/`, `app/android/.kotlin/`, `local.properties`, keystores, `*.iml`, editor/OS files (see `app/.gitignore`, `app/android/.gitignore`, root `.gitignore`).
+- **Tooling:** GitHub CLI at `C:\Program Files\GitHub CLI\gh.exe` (not on PATH in the agent shell — call by full path); auth via `gh auth setup-git` (`credential.https://github.com.helper` points to the gh executable). Repo-local git identity uses the GitHub noreply address.
+- **Workflow rule (standing):** after each successful build and test of the app, update `build.md` and commit + push all changes (`git add -A`, commit with a descriptive message, `git push origin main`). Verify with `gh repo view`/`git status` afterwards.
+
+| Date (UTC) | Commit | Summary |
+|---|---|---|
+| 2026-12-26 | `7ccca56` | Initial commit: Phase 0 foundation + Phase 1 Local Notes MVP (112 files: app, tests, artifacts, roadmap, build.md). |
+| 2026-12-26 | (this commit) | `build.md`: add repository link, commit policy, and commit log. |
