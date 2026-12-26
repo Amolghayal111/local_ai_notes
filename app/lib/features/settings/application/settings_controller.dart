@@ -1,0 +1,33 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/providers/app_providers.dart';
+import '../domain/settings_state.dart';
+
+/// Holds Phase 0 in-memory settings and logs changes without user content.
+class SettingsController extends Notifier<SettingsState> {
+  @override
+  SettingsState build() => const SettingsState();
+
+  void setVoiceEnabled(bool enabled) {
+    if (state.voiceEnabled == enabled) {
+      return;
+    }
+    state = state.copyWith(voiceEnabled: enabled);
+    ref.read(appLoggerProvider).info('settings.voice_changed', {
+      'mode': enabled ? 'on' : 'off',
+    });
+  }
+
+  void setAiMode(AiMode mode) {
+    if (state.aiMode == mode) {
+      return;
+    }
+    state = state.copyWith(aiMode: mode);
+    ref.read(appLoggerProvider).info('settings.ai_mode_changed', {
+      'mode': mode.logValue,
+    });
+  }
+}
+
+final settingsControllerProvider =
+    NotifierProvider<SettingsController, SettingsState>(SettingsController.new);
