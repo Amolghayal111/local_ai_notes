@@ -207,7 +207,7 @@
 ## Repository & Commit Log
 
 - **Remote:** `https://github.com/Amolghayal111/local_ai_notes.git` (private, default branch `main`, owner `Amolghayal111`).
-- **Scope:** repo root is `F:\Opencode_Project1\AI_Notes1` — `app/` (Flutter project), `build.md`, `local-ai-notes-roadmap.md`, `artifacts/` (screenshots), `.gitignore`.
+- **Scope:** repo root is `F:\Opencode_Project1\AI_Notes1` — `app/` (Flutter project), `docs/` (decision records), `THIRD_PARTY_NOTICES.md`, `build.md`, `local-ai-notes-roadmap.md`, `artifacts/` (screenshots), `.gitignore`.
 - **Ignored:** `app/build/`, `.dart_tool/`, `app/android/.gradle/`, `app/android/.kotlin/`, `local.properties`, keystores, `*.iml`, editor/OS files (see `app/.gitignore`, `app/android/.gitignore`, root `.gitignore`).
 - **Tooling:** GitHub CLI at `C:\Program Files\GitHub CLI\gh.exe` (not on PATH in the agent shell — call by full path); auth via `gh auth setup-git` (`credential.https://github.com.helper` points to the gh executable). Repo-local git identity uses the GitHub noreply address.
 - **Workflow rule (standing):** after each successful build and test of the app, update `build.md` and commit + push all changes (`git add -A`, commit with a descriptive message, `git push origin main`). Verify with `gh repo view`/`git status` afterwards.
@@ -216,3 +216,5 @@
 |---|---|---|
 | 2026-12-26 | `7ccca56` | Initial commit: Phase 0 foundation + Phase 1 Local Notes MVP (112 files: app, tests, artifacts, roadmap, build.md). |
 | 2026-12-26 | `8b69e5d` | `docs`: add GitHub repository link, commit policy, and commit log to `build.md` (plus follow-up log hash fix). |
+| 2026-12-26 | `9f3fd1b` | `docs`: record commit hash in build.md log. |
+| 2026-12-26 | `0d23599` | `feat(assistant)`: Phase 2 local assistant — strict action schema, rule parser, bundled FAQ + keyword matcher, extractive summaries, confirm/cancel/undo/dial flows, rebuilt Assistant UI, `url_launcher`, 65 new tests (114 total), `docs/phase2-decisions.md`, `THIRD_PARTY_NOTICES.md`, roadmap + build log updates. |
