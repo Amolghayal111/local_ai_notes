@@ -144,4 +144,4 @@
 | Date (UTC) | Commit | Summary |
 |---|---|---|
 | 2026-12-26 | `7ccca56` | Initial commit: Phase 0 foundation + Phase 1 Local Notes MVP (112 files: app, tests, artifacts, roadmap, build.md). |
-| 2026-12-26 | (this commit) | `build.md`: add repository link, commit policy, and commit log. |
+| 2026-12-26 | `8b69e5d` | `docs`: add GitHub repository link, commit policy, and commit log to `build.md` (plus follow-up log hash fix). |
