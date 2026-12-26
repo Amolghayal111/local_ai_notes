@@ -102,8 +102,13 @@ void main() {
 
     await tester.tap(find.text('Assistant'));
     await tester.pumpAndSettle();
-    expect(find.text('On-device assistant'), findsOneWidget);
-    expect(find.text('Assistant is coming in Phase 2 & 3'), findsOneWidget);
+    expect(find.text('On-device rules + offline FAQ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('assistant_input_field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('assistant_send_button')), findsOneWidget);
+    expect(
+      find.textContaining('your notes stay on this device'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();

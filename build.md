@@ -1,10 +1,10 @@
 # Local AI Notes — Build Log
 
-**Phase 0:** COMPLETE. **Phase 1:** COMPLETE. **Phase 2:** NOT started.
+**Phase 0:** COMPLETE. **Phase 1:** COMPLETE. **Phase 2:** COMPLETE. **Phase 3:** not started.
 
 - **Project root:** `F:\Opencode_Project1\AI_Notes1`
 - **Flutter app:** `F:\Opencode_Project1\AI_Notes1\app` (Android + iOS only)
-- **Roadmap copies:** `AI_Notes1\local-ai-notes-roadmap.md` and `F:\Opencode_Project1\local-ai-notes-roadmap.md` (Phase 0 and Phase 1 checked; original in `C:\Users\Lenovo\.opencode\plan\` untouched)
+- **Roadmap copies:** `AI_Notes1\local-ai-notes-roadmap.md` and `F:\Opencode_Project1\local-ai-notes-roadmap.md` (Phase 0–2 checked; original in `C:\Users\Lenovo\.opencode\plan\` untouched)
 - **Git repository:** `F:\Opencode_Project1\AI_Notes1` (branch `main`, remote `origin` = `https://github.com/Amolghayal111/local_ai_notes.git` — **private** repo under `Amolghayal111`). This file is the checkpoint.
 - **Commit policy:** after every successful build + test cycle (`dart format`, `flutter analyze`, `flutter test`, and APK build/smoke when applicable), update this `build.md` and commit + push to `origin/main`.
 - **Locked defaults:** offline-first, local-only MVP, no login, English-first, push-to-talk voice later, on-demand models; `FEATURE_CLOUD_AI`, `FEATURE_SYNC`, `FEATURE_VOICE`, `FEATURE_LOCAL_MODEL` all default `false`.
@@ -130,6 +130,77 @@
 - Do not add `sqlite3_flutter_libs`; keep `package:material_ui/material_ui.dart` imports. Run build_runner with plain `dart run build_runner build`.
 - Phase 2 starts from `lib/domain/repositories/notes_repository.dart` + providers (not Drift directly), adds the local rule parser/FAQ matcher and confirmation-gated assistant actions, and updates the Assistant tab placeholder. Do not start Phase 2 before reading this log and the roadmap.
 - All project files are under `F:\Opencode_Project1\AI_Notes1`, except the explicitly requested root roadmap copy at `F:\Opencode_Project1\local-ai-notes-roadmap.md` (outside the repo; keep it in sync with `AI_Notes1\local-ai-notes-roadmap.md`).
+
+---
+
+## Phase 2 — Local Assistant (Complete)
+
+**Goal:** deterministic, fully offline assistant with a strict action schema, confirmation-gated mutations, a bundled FAQ matcher, and basic extractive summaries. No voice, LLM, embeddings, cloud, or sync work.
+
+### Delivered
+- **Strict action schema** (`lib/domain/assistant/assistant_action.dart`): `create_note`, `update_note`, `append_to_note`, `search_notes`, `delete_note`, `summarize_note`, `dial_phone`, `open_screen`. `fromJson` rejects unknown actions/fields, wrong types, blank/oversized required values, bad phone formats, and unknown screens; `toJson` → `fromJson` (`validated()`) is run again right before execution. Create/update/append/delete/dial require confirmation; delete/dial are marked destructive.
+- **Rule parser** (`rule_parser.dart`, deterministic, not a model): greetings, `help`, `faq:`, explicit `faq` phrases, create note (`create/make/add/write/new note`, `note:`), append (colon or "to" phrasings), rename, delete/trash/remove, summarize (incl. `tl;dr`), search/find/look up, open note, open screen (notes/home, assistant, settings, trash, pinned, archived), dial number / `call help`. Bulk-delete phrases (`delete everything/all notes`, `erase all data`, `wipe`, `clear everything`) route to the "delete all data" FAQ and never become a `delete_note` action.
+- **Bundled FAQ:** `assets/faq/faq_en.json` (19 authored entries: privacy, storage, offline, backup, import, delete/restore, delete all, pin/archive, tags, search, assistant capabilities, assistant local-only, voice, languages, support, devices, free, summary, dial). `parseFaqCatalog` validates locale/version/fields/duplicate IDs; `FaqMatcher` scores keyword phrases + token overlap. Asset loaded with `cache: false` (provider caches the parsed guide; avoids cross-zone rootBundle cache in tests).
+- **Routing order:** rule parser → local FAQ matcher → safe fallback (later phases slot intent model/cloud after the FAQ step). `LocalAssistantService` returns proposals for mutating actions and executes read-only actions (search, summarize, open, FAQ) immediately; note targets come only from active notes with exact/prefix/substring/token matching; ambiguous or missing targets show note cards or an error.
+- **Basic summary** (`basic_summarizer.dart`): extractive only — first meaningful sentences (max 3, abbreviations like `Dr.` protected), checkbox/todo/task action lines (max 5), frequent keywords (max 4), word count; never generates new text.
+- **Controller** (`assistant_controller.dart`): chat messages + `busy` + `lastUndo`; one pending proposal at a time; new message cancels older pending proposals (`superseded`); cancel changes nothing; confirmed actions re-validate then run through `NotesRepository`; delete is soft-delete with an immediate Undo (`restoreNote`); dial calls injected `PhoneDialer` and reports failure without dialing; stale targets fail safely. Logs only `mode`/`status` metadata (no content/titles/tags/IDs/queries/phone numbers).
+- **Assistant UI** (`assistant_page.dart`): header with Offline pill, privacy strip, chat bubbles (FAQ header/question styling, extractive summary styling), quick suggestion chips (Help, Is my data private?, Create note: Grocery list, How do I back up my notes?), input + send, proposal cards showing what will happen with Cancel / Save note / Add text / Save changes / Move to trash / Open dialer, Done/Cancelled/Failed status lines, note result cards with Open + "Show in Notes", and an Undo bar for deletes. Navigation wires open-note, notes views (setting filter view/query/tag), settings, and assistant.
+- **Dial config:** `url_launcher ^6.3.3` (BSD-3-Clause) opens `tel:` only after confirmation; `HELP_PHONE_NUMBER` build define (`AppConfig.helpPhoneNumber`, empty by default) drives `call help`; `call help` explains when no helpline is configured. Android manifest declares `<queries>` for `VIEW` + `DIAL` `tel:`.
+- **Build tweak:** `android/gradle.properties` sets `kotlin.incremental=false` to avoid a Windows locked Kotlin incremental-cache failure in `url_launcher_android` (`Could not close incremental caches`).
+- **Docs:** `docs/phase2-decisions.md` (engine/tier/model/license research decisions + OSS survey + clean-room feature-adoption policy), `THIRD_PARTY_NOTICES.md` (dependency licenses + future-phase candidates), updated `app/README.md`.
+
+### Phase 2 files added/changed (under `app/` unless noted)
+| File | Change |
+|---|---|
+| `lib/domain/assistant/assistant_action.dart` | Strict action schema, wire JSON, validation, confirmation/destructive flags, headings/labels. |
+| `lib/domain/assistant/assistant_reply.dart` | Reply kinds, navigation types, note results model. |
+| `lib/domain/assistant/rule_parser.dart` | Deterministic command/FAQ parser. |
+| `lib/domain/assistant/basic_summarizer.dart` | Extractive summary, action items, keywords, word count. |
+| `lib/domain/assistant/faq_item.dart`, `faq_matcher.dart` | FAQ model + keyword/token matcher. |
+| `assets/faq/faq_en.json` | Bundled offline FAQ catalog (19 entries). |
+| `lib/data/assistant/faq_repository.dart` | Asset loader + strict catalog parser. |
+| `lib/core/services/phone_dialer.dart` | `PhoneDialer` interface + `UrlLauncherPhoneDialer` (`tel:` sanitization). |
+| `lib/features/assistant/application/local_assistant_service.dart` | Routing + reply formatting + active-note lookup. |
+| `lib/features/assistant/application/assistant_state.dart` | Messages, statuses, busy, undo model. |
+| `lib/features/assistant/application/assistant_providers.dart` | FAQ repo/matcher, dialer, service providers. |
+| `lib/features/assistant/application/assistant_controller.dart` | Chat state, confirm/cancel/undo, action execution, safe logs. |
+| `lib/features/assistant/presentation/assistant_page.dart` | Rebuilt chat UI. |
+| `lib/core/config/app_config.dart` | `helpPhoneNumber` from `HELP_PHONE_NUMBER`. |
+| `pubspec.yaml`, `pubspec.lock` | `url_launcher` + FAQ asset declaration. |
+| `android/app/src/main/AndroidManifest.xml` | `<queries>` for `tel:` VIEW/DIAL. |
+| `android/gradle.properties` | `kotlin.incremental=false` workaround. |
+| `test/domain/assistant/*_test.dart` | Schema, rule parser, FAQ catalog/matcher, summarizer unit tests. |
+| `test/features/assistant/local_assistant_service_test.dart` | Routing, FAQ, lookup, dial/help line tests. |
+| `test/features/assistant/assistant_controller_test.dart` | Confirm/cancel/undo/supersede/failure/log-safety tests. |
+| `test/features/assistant/assistant_flow_test.dart` | Widget flows: FAQ/help/fallback, create, cancel/supersede, append/rename, delete+undo, search/summary/open note, screens, dial/help line. |
+| `test/helpers/test_app.dart`, `test/app_shell_test.dart` | Config/dialer overrides, fake dialer, Phase 2 shell assertions. |
+| `../docs/phase2-decisions.md`, `../THIRD_PARTY_NOTICES.md` | Engine/tier/license decisions, OSS feature policy, attributions. |
+| `README.md` | Updated status/usage for Phase 2. |
+
+### Verification
+| Check | Command | Result |
+|---|---|---|
+| Format | `dart format lib test` | Clean |
+| Analyze | `flutter analyze` | **No issues found** |
+| Tests | `flutter test` | **114 tests passed** (49 prior + 65 new Phase 2) |
+| Android build | `flutter build apk --debug` | Success with `kotlin.incremental=false` → `app/build/app/outputs/flutter-apk/app-debug.apk` |
+| On-device smoke | `Medium_Phone`: install, launch, Assistant tab | Offline header/privacy strip/suggestions/input render; no crashes |
+| FAQ offline on device | Typed "Is mydata private" (missing space) → Send | Matched bundled FAQ "Is my data private?" and showed the local-only answer with no network |
+| Create + confirm on device | Tapped "Create note: Grocery list" suggestion → proposal card → `Save note` | Proposal shown before any write with Cancel/Save; after confirm status `Done`; "Grocery list" appears in Notes |
+| Persistence on device | `am force-stop` → relaunch | "Grocery list" and earlier "Doctor visit" still listed |
+| Logs | `adb logcat` filtered for `E/flutter`, `FATAL EXCEPTION`, `Unhandled Exception` | No matches |
+
+- Artifacts in `AI_Notes1/artifacts/`: `phase2_home.png`, `phase2_assistant_home.png`, `phase2_assistant_confirm.png`.
+- iOS still unbuilt (requires macOS/Xcode); no physical device or 4 GB performance benchmark yet (gate for Phase 3/4 model integration).
+
+### Notes, limits, and Phase 3 handoff
+- No voice, model download, embeddings, cloud calls, accounts, or sync code was added; `localModel`, `voice`, `cloudAi`, `sync` flags remain `false` by default. No model files or native inference libraries are bundled.
+- Assistant chat history and pending proposals are in memory only; leaving the tab/session clears the conversation. Notes changes go through `NotesRepository` only.
+- FAQ matching is keyword/token-based (no embeddings); the extractive summary never invents text. Rule parser and FAQ remain the first offline path after Phase 3+ adds an intent model.
+- Keep `AppLogger` metadata-only for assistant events (`mode`, `status`); never log message text, note titles/bodies/tags/IDs, queries, or phone numbers.
+- Licensing: features/ideas from other notes apps only; no code from closed-source or AGPL/GPL projects; new runtime dependencies/models must be permissively licensed and recorded in `THIRD_PARTY_NOTICES.md` (see `docs/phase2-decisions.md`).
+- Phase 3 (voice) must start from `docs/phase2-decisions.md`: device STT guarded offline first, whisper.cpp (MIT) small as fallback; `whisper_flutter_new` is GPL-3.0 and blocked; models are lazy-downloaded, never bundled; keep `FEATURE_VOICE` off by default. Do not start Phase 3+ without a new go-ahead.
+- Keep `package:material_ui/material_ui.dart`, no `sqlite3_flutter_libs`, plain `dart run build_runner build`; all project files stay under `F:\Opencode_Project1\AI_Notes1` (except the requested root roadmap copy and research inputs).
 
 ---
 

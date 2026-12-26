@@ -1,189 +1,867 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Phase 0 assistant shell. The local router + FAQ land in Phase 2 and voice
-/// capture lands in Phase 3.
-class AssistantPage extends StatelessWidget {
+import '../../../core/router/app_routes.dart';
+import '../../../core/widgets/status_pill.dart';
+import '../../../data/providers/notes_providers.dart';
+import '../../../domain/assistant/assistant_action.dart';
+import '../../../domain/assistant/assistant_reply.dart';
+import '../../../domain/entities/note.dart';
+import '../application/assistant_controller.dart';
+import '../application/assistant_state.dart';
+
+/// Chat-style local assistant.
+///
+/// Phase 2 answers from deterministic rules and a bundled FAQ, shows every
+/// proposed action before it runs, and asks for confirmation before mutating
+/// notes or opening the dialer. Everything works with no network connection.
+class AssistantPage extends ConsumerStatefulWidget {
   const AssistantPage({super.key});
+
+  @override
+  ConsumerState<AssistantPage> createState() => _AssistantPageState();
+}
+
+class _AssistantPageState extends ConsumerState<AssistantPage> {
+  static const List<String> _suggestions = [
+    'Help',
+    'Is my data private?',
+    'Create note: Grocery list',
+    'How do I back up my notes?',
+  ];
+
+  final TextEditingController _inputController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) {
+        return;
+      }
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  Future<void> _send([String? preset]) async {
+    if (ref.read(assistantControllerProvider).busy) {
+      return;
+    }
+    final text = (preset ?? _inputController.text).trim();
+    if (text.isEmpty) {
+      return;
+    }
+    if (preset == null) {
+      _inputController.clear();
+    }
+    final navigation = await ref
+        .read(assistantControllerProvider.notifier)
+        .send(text);
+    if (!mounted || navigation == null) {
+      return;
+    }
+    _handleNavigation(navigation);
+  }
+
+  void _handleNavigation(AssistantNavigation navigation) {
+    switch (navigation) {
+      case OpenNoteNavigation(:final noteId):
+        context.push(AppRoutes.noteEditor(noteId));
+      case OpenNotesTabNavigation(:final view, :final query):
+        final filters = ref.read(notesFilterProvider.notifier);
+        filters.setTag(null);
+        filters.setQuery(query);
+        filters.setView(view);
+        context.go(AppRoutes.notes);
+      case OpenSettingsNavigation():
+        context.go(AppRoutes.settings);
+      case OpenAssistantNavigation():
+        context.go(AppRoutes.assistant);
+    }
+  }
+
+  void _openNote(String noteId) {
+    context.push(AppRoutes.noteEditor(noteId));
+  }
+
+  void _showInNotes(String query) {
+    final filters = ref.read(notesFilterProvider.notifier);
+    filters.setTag(null);
+    filters.setView(NotesView.active);
+    filters.setQuery(query);
+    context.go(AppRoutes.notes);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final state = ref.watch(assistantControllerProvider);
+    final controller = ref.read(assistantControllerProvider.notifier);
+
+    ref.listen<AssistantState>(assistantControllerProvider, (previous, next) {
+      if (previous?.messages.length != next.messages.length) {
+        _scrollToBottom();
+      }
+    });
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Assistant')),
+      appBar: AppBar(
+        titleSpacing: 16,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Assistant',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
+            ),
+            Text(
+              'On-device rules + offline FAQ',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 16),
+            child: Center(
+              child: StatusPill(
+                label: 'Offline',
+                icon: Icons.offline_bolt_outlined,
+                tone: StatusTone.accent,
+              ),
+            ),
+          ),
+        ],
+      ),
       body: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: ListView(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: scheme.surface.withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Icon(
-                              Icons.auto_awesome,
-                              color: scheme.onPrimaryContainer,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'On-device assistant',
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              color: scheme.onPrimaryContainer,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Soon you can ask in plain language to create, '
-                            'find, or tidy up notes — with your data staying '
-                            'on this device.',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: scheme.onPrimaryContainer,
-                              height: 1.45,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const _CapabilityTile(
-                      icon: Icons.bolt_outlined,
-                      title: 'Instant answers',
-                      body:
-                          'Common questions are answered from a built-in '
-                          'offline guide.',
-                    ),
-                    const _CapabilityTile(
-                      icon: Icons.note_add_outlined,
-                      title: 'Notes by text or voice',
-                      body:
-                          'Ask to add, search, or update a note. You confirm '
-                          'before anything changes.',
-                    ),
-                    const _CapabilityTile(
-                      icon: Icons.lock_outline,
-                      title: 'Private by design',
-                      body:
-                          'Your voice and notes stay on this device unless '
-                          'you explicitly choose otherwise.',
-                    ),
-                  ],
-                ),
+        child: Column(
+          children: [
+            const _PrivacyStrip(),
+            Expanded(
+              child: ListView.builder(
+                key: const ValueKey('assistant_message_list'),
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                itemCount: state.messages.length + (state.busy ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (index >= state.messages.length) {
+                    return const _WorkingIndicator();
+                  }
+                  final message = state.messages[index];
+                  return _MessageBubble(
+                    key: ValueKey('assistant_message_${message.id}'),
+                    message: message,
+                    actionsEnabled: !state.busy,
+                    onConfirm: () => controller.confirmAction(message.id),
+                    onCancel: () => controller.cancelAction(message.id),
+                    onOpenNote: _openNote,
+                    onShowInNotes: _showInNotes,
+                  );
+                },
               ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: scheme.outlineVariant),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.mic_none_outlined,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Assistant is coming in Phase 2 & 3',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+            ),
+            if (state.lastUndo != null)
+              _UndoBar(
+                undo: state.lastUndo!,
+                enabled: !state.busy,
+                onUndo: () => controller.undoLastDelete(),
+              ),
+            _SuggestionStrip(
+              suggestions: _suggestions,
+              enabled: !state.busy,
+              onSelected: (text) => _send(text),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('assistant_input_field'),
+                      controller: _inputController,
+                      enabled: !state.busy,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      decoration: const InputDecoration(
+                        hintText: 'Ask or command…',
+                        prefixIcon: Icon(Icons.chat_bubble_outline),
+                        isDense: true,
                       ),
                     ),
-                    IconButton(
-                      onPressed: null,
-                      tooltip: 'Send (not available yet)',
-                      icon: const Icon(Icons.arrow_upward),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    key: const ValueKey('assistant_send_button'),
+                    tooltip: 'Send',
+                    onPressed: state.busy ? null : () => _send(),
+                    icon: const Icon(Icons.arrow_upward),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _CapabilityTile extends StatelessWidget {
-  const _CapabilityTile({
-    required this.icon,
-    required this.title,
-    required this.body,
+class _PrivacyStrip extends StatelessWidget {
+  const _PrivacyStrip();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.lock_outline, size: 16, color: scheme.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Private and offline: your notes stay on this device.',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkingIndicator extends StatelessWidget {
+  const _WorkingIndicator();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10, left: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.hourglass_top, size: 15, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Text(
+              'Working…',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SuggestionStrip extends StatelessWidget {
+  const _SuggestionStrip({
+    required this.suggestions,
+    required this.enabled,
+    required this.onSelected,
   });
 
-  final IconData icon;
-  final String title;
-  final String body;
+  final List<String> suggestions;
+  final bool enabled;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        itemCount: suggestions.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final suggestion = suggestions[index];
+          return Center(
+            child: ActionChip(
+              key: ValueKey('assistant_suggestion_$index'),
+              label: Text(suggestion),
+              onPressed: enabled ? () => onSelected(suggestion) : null,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _UndoBar extends StatelessWidget {
+  const _UndoBar({
+    required this.undo,
+    required this.enabled,
+    required this.onUndo,
+  });
+
+  final UndoDelete undo;
+  final bool enabled;
+  final VoidCallback onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      decoration: BoxDecoration(
+        color: scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.undo, size: 18, color: scheme.onTertiaryContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '"${undo.title}" moved to Trash',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.onTertiaryContainer,
+              ),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('assistant_undo_button'),
+            onPressed: enabled ? onUndo : null,
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onTertiaryContainer,
+            ),
+            child: const Text('Undo'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MessageBubble extends StatelessWidget {
+  const _MessageBubble({
+    super.key,
+    required this.message,
+    required this.actionsEnabled,
+    required this.onConfirm,
+    required this.onCancel,
+    required this.onOpenNote,
+    required this.onShowInNotes,
+  });
+
+  final AssistantMessage message;
+  final bool actionsEnabled;
+  final VoidCallback onConfirm;
+  final VoidCallback onCancel;
+  final ValueChanged<String> onOpenNote;
+  final ValueChanged<String> onShowInNotes;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
+    if (message.isUser) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10, left: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: scheme.primary,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(16),
+              topRight: Radius.circular(16),
+              bottomLeft: Radius.circular(16),
+              bottomRight: Radius.circular(4),
+            ),
+          ),
+          child: Text(
+            message.text,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onPrimary,
+              height: 1.35,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final (background, border) = switch (message.kind) {
+      AssistantReplyKind.faq => (
+        scheme.secondaryContainer.withValues(alpha: 0.45),
+        scheme.secondaryContainer,
+      ),
+      AssistantReplyKind.error => (
+        scheme.errorContainer.withValues(alpha: 0.4),
+        scheme.error.withValues(alpha: 0.25),
+      ),
+      _ => (scheme.surfaceContainerLow, scheme.outlineVariant),
+    };
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12, right: 24),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(4),
+            topRight: Radius.circular(16),
+            bottomLeft: Radius.circular(16),
+            bottomRight: Radius.circular(16),
+          ),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (message.kind == AssistantReplyKind.faq)
+              const _KindHeader(icon: Icons.help_outline, label: 'Offline FAQ'),
+            if (message.kind == AssistantReplyKind.summary)
+              const _KindHeader(
+                icon: Icons.summarize_outlined,
+                label: 'Quick summary · extractive, on-device',
+              ),
+            if (message.faqQuestion != null) ...[
+              if (message.kind == AssistantReplyKind.faq)
+                const SizedBox(height: 6),
+              Text(
+                message.faqQuestion!,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
+            Text(
+              message.text,
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
+            ),
+            if (message.action != null) ...[
+              const SizedBox(height: 10),
+              _ActionCard(
+                action: message.action!,
+                status: message.actionStatus ?? AssistantActionStatus.pending,
+                enabled: actionsEnabled,
+                onConfirm: onConfirm,
+                onCancel: onCancel,
+              ),
+            ],
+            if (message.notes.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              for (var index = 0; index < message.notes.length; index += 1) ...[
+                if (index > 0) const SizedBox(height: 8),
+                _NoteResultCard(
+                  key: ValueKey(
+                    'assistant_note_card_${message.id}_${message.notes[index].note.id}',
+                  ),
+                  note: message.notes[index],
+                  messageId: message.id,
+                  onOpen: () => onOpenNote(message.notes[index].note.id),
+                ),
+              ],
+            ],
+            if (message.highlightQuery.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              TextButton.icon(
+                key: ValueKey('assistant_show_in_notes_${message.id}'),
+                onPressed: () => onShowInNotes(message.highlightQuery),
+                icon: const Icon(Icons.manage_search, size: 18),
+                label: const Text('Show in Notes'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KindHeader extends StatelessWidget {
+  const _KindHeader({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: scheme.primary),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionCard extends StatelessWidget {
+  const _ActionCard({
+    required this.action,
+    required this.status,
+    required this.enabled,
+    required this.onConfirm,
+    required this.onCancel,
+  });
+
+  final AssistantAction action;
+  final AssistantActionStatus status;
+  final bool enabled;
+  final VoidCallback onConfirm;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final pending = status == AssistantActionStatus.pending;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: action.isDestructive
+              ? scheme.error.withValues(alpha: 0.45)
+              : scheme.outlineVariant,
+        ),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(icon, size: 22, color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
+          Row(
+            children: [
+              Icon(
+                _iconFor(action.type),
+                size: 18,
+                color: action.isDestructive
+                    ? scheme.error
+                    : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  action.heading,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  body,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    height: 1.4,
-                  ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ..._detailLines(theme, scheme),
+          const SizedBox(height: 10),
+          if (pending)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  key: const ValueKey('assistant_cancel_button'),
+                  onPressed: enabled ? onCancel : null,
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  key: const ValueKey('assistant_confirm_button'),
+                  onPressed: enabled ? onConfirm : null,
+                  style: action.isDestructive
+                      ? FilledButton.styleFrom(
+                          backgroundColor: scheme.error,
+                          foregroundColor: scheme.onError,
+                        )
+                      : null,
+                  child: Text(action.confirmLabel),
                 ),
               ],
+            )
+          else
+            _ActionStatusLine(status: status),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _detailLines(ThemeData theme, ColorScheme scheme) {
+    final labelStyle = theme.textTheme.labelMedium?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final valueStyle = theme.textTheme.bodySmall?.copyWith(height: 1.35);
+    final lines = <({String label, String value})>[];
+
+    switch (action.type) {
+      case AssistantActionType.createNote:
+        lines.add((label: 'Title', value: action.title ?? ''));
+        if ((action.body ?? '').isNotEmpty) {
+          lines.add((label: 'Body', value: action.body!));
+        }
+        if (action.tags.isNotEmpty) {
+          lines.add((
+            label: 'Tags',
+            value: action.tags.map((tag) => '#$tag').join(' '),
+          ));
+        }
+      case AssistantActionType.updateNote:
+        if (action.title != null) {
+          lines.add((label: 'New title', value: action.title!));
+        }
+        if (action.body != null) {
+          lines.add((label: 'New body', value: action.body!));
+        }
+        if (action.tagsSpecified) {
+          lines.add((
+            label: 'Tags',
+            value: action.tags.isEmpty
+                ? 'No tags'
+                : action.tags.map((tag) => '#$tag').join(' '),
+          ));
+        }
+      case AssistantActionType.appendToNote:
+        lines.add((label: 'Text to add', value: action.text ?? ''));
+      case AssistantActionType.deleteNote:
+        lines.add((
+          label: 'What happens',
+          value:
+              'The note moves to Trash. You can undo right away, or restore '
+              'it later from Trash.',
+        ));
+      case AssistantActionType.dialPhone:
+        lines.add((label: 'Number', value: action.phoneNumber ?? ''));
+        lines.add((
+          label: 'What happens',
+          value:
+              'The phone dialer opens with this number filled in. You still '
+              'press call there.',
+        ));
+      case AssistantActionType.searchNotes:
+        lines.add((label: 'Query', value: action.query ?? ''));
+      case AssistantActionType.summarizeNote:
+        lines.add((label: 'Note', value: 'Quick extractive summary'));
+      case AssistantActionType.openScreen:
+        lines.add((label: 'Screen', value: action.screen?.wireName ?? ''));
+    }
+
+    return [
+      for (final line in lines)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(line.label, style: labelStyle),
+              const SizedBox(height: 1),
+              Text(
+                line.value,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: valueStyle,
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  static IconData _iconFor(AssistantActionType type) {
+    return switch (type) {
+      AssistantActionType.createNote => Icons.note_add_outlined,
+      AssistantActionType.updateNote => Icons.edit_outlined,
+      AssistantActionType.appendToNote => Icons.playlist_add,
+      AssistantActionType.searchNotes => Icons.search,
+      AssistantActionType.deleteNote => Icons.delete_outline,
+      AssistantActionType.summarizeNote => Icons.summarize_outlined,
+      AssistantActionType.dialPhone => Icons.phone_outlined,
+      AssistantActionType.openScreen => Icons.open_in_new,
+    };
+  }
+}
+
+class _ActionStatusLine extends StatelessWidget {
+  const _ActionStatusLine({required this.status});
+
+  final AssistantActionStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final (icon, text, color) = switch (status) {
+      AssistantActionStatus.working => (
+        Icons.hourglass_top,
+        'Working…',
+        scheme.onSurfaceVariant,
+      ),
+      AssistantActionStatus.confirmed => (
+        Icons.check_circle_outline,
+        'Done',
+        scheme.primary,
+      ),
+      AssistantActionStatus.cancelled => (
+        Icons.block,
+        'Cancelled — nothing changed.',
+        scheme.onSurfaceVariant,
+      ),
+      AssistantActionStatus.failed => (
+        Icons.error_outline,
+        "Didn't run — nothing else changed.",
+        scheme.error,
+      ),
+      AssistantActionStatus.pending => (
+        Icons.hourglass_top,
+        'Waiting for confirmation',
+        scheme.onSurfaceVariant,
+      ),
+    };
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
             ),
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+class _NoteResultCard extends StatelessWidget {
+  const _NoteResultCard({
+    super.key,
+    required this.note,
+    required this.messageId,
+    required this.onOpen,
+  });
+
+  final NoteWithTags note;
+  final String messageId;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final n = note.note;
+    final snippet = n.body.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      n.displayTitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (snippet.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          snippet,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    if (note.tags.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          note.tags.map((tag) => '#${tag.name}').join(' '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              TextButton(
+                key: ValueKey('assistant_open_note_${messageId}_${n.id}'),
+                onPressed: onOpen,
+                child: const Text('Open'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

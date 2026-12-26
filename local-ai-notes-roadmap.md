@@ -148,11 +148,12 @@ app/lib/
 **Exit:** full offline CRUD/search persists after restart; migration test passes.
 **Status:** Complete. Verification and handoff notes are in `AI_Notes1/build.md`.
 
-### Phase 2 — Local Assistant (Week 2-3)
-- [ ] Rule parser + action schema + confirmations.
-- [ ] Bundled FAQ + local matcher (keyword first).
-- [ ] Assistant UI actions: create/search/open/summarize-basic/dial(confirm).
+### Phase 2 — Local Assistant (Week 2-3) — COMPLETE (see `build.md`)
+- [x] Rule parser + action schema + confirmations.
+- [x] Bundled FAQ + local matcher (keyword first).
+- [x] Assistant UI actions: create/search/open/summarize-basic/dial(confirm).
 **Exit:** common commands/FAQs work offline; no destructive action without confirm.
+**Status:** Complete. Verification, license/engine decisions, and handoff notes are in `AI_Notes1/build.md` and `AI_Notes1/docs/phase2-decisions.md`.
 
 ### Phase 3 — Voice MVP (Week 3-4)
 - [ ] Push-to-talk mic flow + permissions.

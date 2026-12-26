@@ -24,8 +24,14 @@ enum AppEnvironment {
 ///
 /// Override with:
 /// `flutter run --dart-define=APP_ENV=dev --dart-define=FEATURE_VOICE=true`
+/// and optionally `--dart-define=HELP_PHONE_NUMBER=+91...` to enable the
+/// assistant's confirmed "call help" dial action.
 class AppConfig {
-  const AppConfig({required this.environment, required this.features});
+  const AppConfig({
+    required this.environment,
+    required this.features,
+    this.helpPhoneNumber = '',
+  });
 
   factory AppConfig.fromEnvironment() {
     return AppConfig(
@@ -33,6 +39,7 @@ class AppConfig {
         const String.fromEnvironment('APP_ENV', defaultValue: 'dev'),
       ),
       features: FeatureFlags.fromEnvironment(),
+      helpPhoneNumber: const String.fromEnvironment('HELP_PHONE_NUMBER'),
     );
   }
 
@@ -47,6 +54,10 @@ class AppConfig {
 
   final AppEnvironment environment;
   final FeatureFlags features;
+
+  /// Optional support/help line used by the assistant's confirmed dial action.
+  /// Empty by default so no build dials a number nobody configured.
+  final String helpPhoneNumber;
 
   bool get isProduction => environment == AppEnvironment.prod;
 }

@@ -5,9 +5,25 @@ import 'package:local_ai_notes/core/config/app_config.dart';
 import 'package:local_ai_notes/core/config/feature_flags.dart';
 import 'package:local_ai_notes/core/logging/app_logger.dart';
 import 'package:local_ai_notes/core/providers/app_providers.dart';
+import 'package:local_ai_notes/core/services/phone_dialer.dart';
 import 'package:local_ai_notes/data/db/app_database.dart';
 import 'package:local_ai_notes/data/providers/notes_providers.dart';
 import 'package:local_ai_notes/data/repositories/drift_notes_repository.dart';
+import 'package:local_ai_notes/features/assistant/application/assistant_providers.dart';
+
+/// Records dialer calls instead of touching a real phone app.
+class FakePhoneDialer implements PhoneDialer {
+  FakePhoneDialer({this.result = true});
+
+  bool result;
+  final List<String> dialed = [];
+
+  @override
+  Future<bool> dial(String phoneNumber) async {
+    dialed.add(phoneNumber);
+    return result;
+  }
+}
 
 class TestHarness {
   TestHarness({
@@ -49,16 +65,20 @@ Future<TestHarness> pumpTestApp(
   WidgetTester tester, {
   TestHarness? harness,
   FeatureFlags features = FeatureFlags.disabled,
+  AppConfig? config,
+  PhoneDialer? dialer,
 }) async {
   final h = harness ?? createTestHarness();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         appConfigProvider.overrideWithValue(
-          AppConfig(environment: AppEnvironment.dev, features: features),
+          config ??
+              AppConfig(environment: AppEnvironment.dev, features: features),
         ),
         appLoggerProvider.overrideWithValue(h.logger),
         notesRepositoryProvider.overrideWith((ref) async => h.repository),
+        if (dialer != null) phoneDialerProvider.overrideWithValue(dialer),
       ],
       child: const LocalAiNotesApp(),
     ),

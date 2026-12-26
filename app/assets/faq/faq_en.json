@@ -1,0 +1,139 @@
+{
+  "locale": "en",
+  "version": 1,
+  "items": [
+    {
+      "id": "privacy",
+      "question": "Is my data private?",
+      "answer": "Yes. Your notes, tags, and settings are stored only in this app's local storage on this device. The assistant in this build runs from built-in rules and a small offline guide — no account, no ads, no tracking, and nothing is uploaded.",
+      "keywords": ["privacy", "private", "data private", "my data", "data safe", "safe", "secure", "security", "tracking", "telemetry", "ads", "sell data", "personal data", "spying"],
+      "tags": ["privacy"]
+    },
+    {
+      "id": "storage",
+      "question": "Where are my notes stored?",
+      "answer": "Notes are saved in a local SQLite database inside this app's private storage on this device. They stay available with no internet connection and are removed when you uninstall the app or use Settings → Delete all local data.",
+      "keywords": ["stored", "storage", "saved", "database", "sqlite", "on device", "on this device", "local storage", "local", "where are my notes"],
+      "tags": ["privacy", "data"]
+    },
+    {
+      "id": "offline",
+      "question": "Does the app work offline?",
+      "answer": "Yes. Creating, editing, searching, organizing, and backing up notes all work with no internet connection. The assistant's commands and offline guide also work fully offline.",
+      "keywords": ["offline", "internet", "network", "connection", "wifi", "wi-fi", "without internet", "data connection", "airplane mode", "no internet"],
+      "tags": ["offline"]
+    },
+    {
+      "id": "backup",
+      "question": "How do I back up my notes?",
+      "answer": "Open Settings → Export notes. You can copy the JSON backup shown there and keep it somewhere safe. Notes are not uploaded anywhere; the backup only goes where you paste or save it.",
+      "keywords": ["backup", "back up", "backups", "export", "copy notes", "save copy", "json", "json backup", "export notes", "save my notes"],
+      "tags": ["data", "backup"]
+    },
+    {
+      "id": "import",
+      "question": "How do I import a backup?",
+      "answer": "Open Settings → Import backup, paste the backup JSON, then choose Import. Existing notes with the same ID are skipped unless you turn on Replace existing notes. Invalid backups are rejected without changing your notes.",
+      "keywords": ["import", "import backup", "restore backup", "load backup", "paste backup", "backup file", "restore notes", "move to new phone", "new phone"],
+      "tags": ["data", "backup"]
+    },
+    {
+      "id": "delete-note",
+      "question": "How do I delete or restore a note?",
+      "answer": "Open a note's menu and choose Move to trash to delete it. You can tap Undo right away, or open the Trash view in Notes to restore or delete a note forever. In the Trash view you can also empty the whole trash.",
+      "keywords": ["delete note", "trash", "restore", "recover", "undo delete", "remove note", "deleted note", "recover note", "move to trash", "empty trash", "delete forever"],
+      "tags": ["notes"]
+    },
+    {
+      "id": "delete-all",
+      "question": "How do I delete all my data?",
+      "answer": "Open Settings → Delete all local data and confirm. This permanently removes every note, tag, and local setting from this device and cannot be undone. The assistant never deletes everything for you — it only points you to this confirmed flow.",
+      "keywords": ["delete all", "delete everything", "erase everything", "clear data", "remove all data", "wipe", "factory reset", "delete all data", "delete all my data", "delete all notes", "start over", "reset app"],
+      "tags": ["data", "privacy"]
+    },
+    {
+      "id": "pin-archive",
+      "question": "How do I pin or archive a note?",
+      "answer": "Open the note's menu in the Notes list and choose Pin to keep it at the top, or Archive to hide it from your main list without deleting it. Pinned and Archived views in the Notes tab show those notes, and you can unpin or unarchive them from the same menu.",
+      "keywords": ["pin", "unpin", "pinned", "archive", "archived", "unarchive", "hide note", "hide notes", "keep at top", "keep on top", "favourite", "favorite"],
+      "tags": ["notes"]
+    },
+    {
+      "id": "tags",
+      "question": "How do I use tags?",
+      "answer": "In the note editor, add tags in the Tags field separated by commas, then save or wait for autosave. Tags are stored in lowercase. In the Notes list, tap a tag chip to show only notes with that tag, or tap it again to clear the filter.",
+      "keywords": ["tags", "tag", "label", "labels", "categorize", "category", "categories", "filter by tag", "hashtag"],
+      "tags": ["notes"]
+    },
+    {
+      "id": "search",
+      "question": "How do I search my notes?",
+      "answer": "Type in the Search notes box on the Notes tab. Search matches words and the start of words in note titles and bodies, and you can combine it with a view chip or a tag filter. The assistant can also search for you: say 'search' followed by your words.",
+      "keywords": ["search", "find", "lookup", "look up", "full text", "search notes", "find notes", "search my notes"],
+      "tags": ["notes"]
+    },
+    {
+      "id": "assistant-capabilities",
+      "question": "What can the assistant do?",
+      "answer": "The assistant works offline using built-in rules and a bundled FAQ. It can create notes, add text to a note, rename notes, search, open and quickly summarize notes, move notes to Trash (with confirmation and Undo), open app screens, and answer common questions. You confirm every change before it happens.",
+      "keywords": ["assistant", "commands", "what can you do", "capabilities", "features", "what can i ask", "what can i say", "how do you work"],
+      "tags": ["assistant"]
+    },
+    {
+      "id": "assistant-local",
+      "question": "Does the assistant send my notes anywhere?",
+      "answer": "No. In this build the assistant is a local rule parser plus a bundled FAQ guide. It does not call any AI model, service, or network, and nothing you type is logged or uploaded. Optional on-device models will be added later only with a download prompt.",
+      "keywords": ["assistant internet", "assistant offline", "ai internet", "ai cloud", "does ai use internet", "send notes", "upload", "local ai", "ai model", "model download", "is ai used", "does the assistant use internet"],
+      "tags": ["assistant", "privacy"]
+    },
+    {
+      "id": "voice",
+      "question": "Can I take voice notes?",
+      "answer": "Not yet. Voice dictation is planned for a later update and is designed to run on-device so audio never leaves your phone. Until then, you can type or use your keyboard's own voice typing.",
+      "keywords": ["voice", "dictate", "dictation", "microphone", "mic", "speech", "record", "transcribe", "transcription", "voice notes", "speech to text", "asr"],
+      "tags": ["voice"]
+    },
+    {
+      "id": "languages",
+      "question": "Which languages are supported?",
+      "answer": "The app interface is in English for now. Notes can contain any language your keyboard supports. Hindi and other Indic languages are planned for later voice and assistant updates.",
+      "keywords": ["language", "languages", "hindi", "english", "indic", "translate", "multilingual", "regional language"],
+      "tags": ["languages"]
+    },
+    {
+      "id": "support",
+      "question": "How do I contact support?",
+      "answer": "There is no support phone line configured in this build. You can ask the assistant for help with common questions, and you can keep a backup from Settings → Export notes before reinstalling or changing phones.",
+      "keywords": ["contact", "support", "helpline", "help line", "phone number", "email", "feedback", "human", "customer care", "support number"],
+      "tags": ["support"]
+    },
+    {
+      "id": "devices",
+      "question": "Which phones are supported?",
+      "answer": "Local AI Notes is built for Android 8.0+ and iOS 15+, and is designed to stay usable on 4 GB RAM phones. Core notes and search do not depend on a model download.",
+      "keywords": ["phones", "devices", "requirements", "android", "ios", "iphone", "ram", "low end", "system", "supported", "compatibility"],
+      "tags": ["app"]
+    },
+    {
+      "id": "free",
+      "question": "Is it free? Are there ads or subscriptions?",
+      "answer": "The core notes app is free and has no ads, no forced login, and no subscription for offline features. Future optional cloud AI features may be paid; on-device features and your notes stay free.",
+      "keywords": ["free", "price", "cost", "subscription", "ads", "pay", "paywall", "login", "account", "sign up", "credits", "premium", "pro"],
+      "tags": ["pricing"]
+    },
+    {
+      "id": "summary",
+      "question": "How does the quick summary work?",
+      "answer": "Ask 'summarize' followed by a note title. The assistant creates a quick extractive summary on-device: it picks the first meaningful sentences, lists your to-do lines as action items, and finds frequent keywords. It does not invent new text and needs no AI model.",
+      "keywords": ["summary", "summarize", "summarise", "key points", "tldr", "action items", "extractive", "quick summary", "tl;dr"],
+      "tags": ["assistant"]
+    },
+    {
+      "id": "dial",
+      "question": "How do I dial a number?",
+      "answer": "Type 'dial' followed by a phone number, for example: dial 555-0100. You will see a confirmation card before the dialer opens, and nothing is dialed until you confirm. 'Call help' works only when a support line is configured for the build.",
+      "keywords": ["dial", "call", "dialer", "phone number", "dial a number", "make a call", "phone someone", "call someone"],
+      "tags": ["assistant"]
+    }
+  ]
+}
