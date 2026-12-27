@@ -33,9 +33,11 @@ migrate_working_dir/
 /build/
 /coverage/
 
-# Build cache generated inside the vendored native plugin by Gradle/CMake.
-/third_party/whisper_cpp_flutter_plus/android/.cxx/
-/third_party/whisper_cpp_flutter_plus/android/build/
+# Vendored native plugin is kept local-only (not committed) to keep the repo
+# lean. The app resolves `whisper_cpp_flutter_plus` from pub.dev instead.
+# A copy of the x86_64-enabled fork lives outside the repo for local emulator
+# testing only; it must never be pushed.
+/third_party/
 
 # Symbolication related
 app.*.symbols

@@ -34,7 +34,7 @@ Last updated: 2026-12-27 (Phase 3).
 | `flutter_secure_storage` | 11.2.0 | BSD-3-Clause | Copyright 2017 German Saprykin |
 | `uuid` | 4.7.0 | MIT | Copyright (c) 2021 Yulian Kuncheff |
 | `url_launcher` (+ Android/iOS/platform packages) | 6.3.3 (platform packages as resolved in `app/pubspec.lock`) | BSD-3-Clause | Copyright 2013 The Flutter Authors |
-| `whisper_cpp_flutter_plus` | 0.5.1 (**vendored fork**, local path `app/third_party/whisper_cpp_flutter_plus`) | MIT | Copyright (c) 2026 Gurwinder Singh. Vendors whisper.cpp v1.9.2, ggml, and parakeet core (MIT, Copyright (c) 2023–2026 The ggml authors); native bridges and model manager/recorder bindings. |
+| `whisper_cpp_flutter_plus` | 0.5.1 (pub.dev, hosted) | MIT | Copyright (c) 2026 Gurwinder Singh. Vendors whisper.cpp v1.9.2, ggml, and parakeet core (MIT, Copyright (c) 2023–2026 The ggml authors); native bridges and model manager/recorder bindings. |
 | `http` (transitive, via `whisper_cpp_flutter_plus`) | 1.7.0 | BSD-3-Clause | Copyright 2014, the Dart project authors |
 | `ffi` (transitive, via `whisper_cpp_flutter_plus`) | 2.2.0 | BSD-3-Clause | Copyright 2019, the Dart project authors |
 | `crypto` (via `whisper_cpp_flutter_plus`; direct dev dependency for tests) | 3.0.8 | BSD-3-Clause | Copyright 2015, the Dart project authors |
@@ -51,19 +51,16 @@ Notes:
   model download manager. The debug APK packages `libwhisper.so`,
   `libwhisper_flutter.so`, `libggml.so`, `libggml-base.so`,
   `libggml-cpu.so`, and `libparakeet.so` for `arm64-v8a`, `armeabi-v7a`, and
-  `x86_64`. The app uses transcription and PCM capture only; parakeet (shipped
-  inside the plugin's MIT-licensed core) and Silero VAD are not invoked by app
-  code. No speech model is bundled.
-- **Vendored fork disclosure:** the plugin is vendored at
-  `app/third_party/whisper_cpp_flutter_plus/` instead of resolved from pub.dev.
-  It is byte-identical to published `0.5.1` except for one line in
-  `android/build.gradle`: `abiFilters 'arm64-v8a', 'armeabi-v7a'` →
-  `'arm64-v8a', 'armeabi-v7a', 'x86_64'`. This is required because the published
-  plugin ships no x86_64 native libs, so the x86_64 emulator cannot transcribe.
-  The fork stays MIT-licensed (LICENSE retained) and should be dropped once
-  upstream adds x86_64 support. `android/.cxx/` and `android/build/` are
-  gitignored; the vendored tree is otherwise committed (~197 MB, includes iOS
-  native sources).
+  `arm64-v8a` and `armeabi-v7a` only (the published plugin ships no x86_64 libs).
+  The app uses transcription and PCM capture only; parakeet (shipped inside the
+  plugin's MIT-licensed core) and Silero VAD are not invoked by app code. No
+  speech model is bundled.
+- **Emulator limitation:** because the published plugin is arm-only, an x86_64
+  emulator without arm translation cannot transcribe and shows a graceful
+  "Couldn't start the speech model" notice. Transcription is verified on real
+  arm64 devices only. A local, gitignored fork adding `x86_64` to `abiFilters`
+  exists outside the repo for emulator testing; it is deliberately **not**
+  committed to keep the repository lean.
 - `crypto` is a direct dev dependency used by `voice_model_store_test.dart`
   to compute SHA-256 digests; it is also a runtime dependency of
   `whisper_cpp_flutter_plus` and is shipped because the plugin uses it.

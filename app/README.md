@@ -64,8 +64,10 @@ voice decisions, model catalog, and pending verifications.
   and `FEATURE_SYNC` remain off by default. No model files are bundled.
 - Not yet verified: spoken-audio accuracy on a physical device (the emulator
   mic is silent) and the Dimensity 6300 / Hindi benchmark; iOS builds require
-  macOS/Xcode. The x86_64 emulator now builds whisper native libs, so dictation,
-  download/checksum/delete, and save-as-note all work there.
+  macOS/Xcode. The x86_64 emulator exercises the model manager, download,
+  checksum/delete, and save-as-note flows; transcription there needs a local
+  arm-enabled plugin fork (kept out of the repo), so real devices are the
+  reference for ASR.
 
 ## Quick start
 
