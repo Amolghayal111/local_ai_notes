@@ -1,10 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/config/feature_flags.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/router/app_routes.dart';
 import '../../../core/widgets/status_pill.dart';
 import '../../../data/providers/notes_providers.dart';
 import '../../../domain/entities/backup.dart';
@@ -344,17 +346,29 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
             ),
             const _SectionLabel('Models & downloads'),
-            const Card(
-              child: ListTile(
-                enabled: false,
-                leading: Icon(Icons.download_for_offline_outlined),
-                title: Text('On-device models'),
-                subtitle: Text(
-                  'Download speech and small AI models on demand, with the '
-                  'size shown before download.',
-                ),
-                trailing: StatusPill(label: 'Soon'),
-              ),
+            Card(
+              child: voiceAvailable
+                  ? ListTile(
+                      key: const ValueKey('on_device_models_tile'),
+                      leading: const Icon(Icons.download_for_offline_outlined),
+                      title: const Text('On-device models'),
+                      subtitle: const Text(
+                        'Download speech models on demand. Sizes and licenses '
+                        'are shown before download.',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push(AppRoutes.models),
+                    )
+                  : const ListTile(
+                      enabled: false,
+                      leading: Icon(Icons.download_for_offline_outlined),
+                      title: Text('On-device models'),
+                      subtitle: Text(
+                        'Download speech and small AI models on demand, with '
+                        'the size shown before download.',
+                      ),
+                      trailing: StatusPill(label: 'Soon'),
+                    ),
             ),
             const _SectionLabel('About'),
             Card(

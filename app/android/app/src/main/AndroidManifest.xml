@@ -1,4 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Phase 3: on-demand speech model downloads (no audio or notes are sent). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Phase 3: push-to-talk dictation captures audio into memory only. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false"/>
     <application
         android:label="Local AI Notes"
         android:name="${applicationName}"

@@ -1,0 +1,137 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:whisper_cpp_flutter_plus/whisper_cpp_flutter_plus.dart';
+
+import '../domain/voice_model.dart';
+
+/// Progress of one model file download.
+class VoiceDownloadProgress {
+  const VoiceDownloadProgress({
+    required this.receivedBytes,
+    required this.totalBytes,
+  });
+
+  final int receivedBytes;
+  final int totalBytes;
+
+  double get fraction {
+    if (totalBytes <= 0) {
+      return 0;
+    }
+    return (receivedBytes / totalBytes).clamp(0.0, 1.0);
+  }
+}
+
+/// Storage and download boundary for speech model files.
+abstract interface class VoiceModelStore {
+  /// Returns the ids of catalog [models] that are fully present on disk.
+  Future<Set<String>> installedModelIds(List<VoiceModelSpec> models);
+
+  /// Downloads [model] into app storage, verifying its SHA-256 checksum.
+  Stream<VoiceDownloadProgress> download(VoiceModelSpec model);
+
+  /// Deletes [model] and any partial download from app storage.
+  Future<void> delete(VoiceModelSpec model);
+
+  /// Returns the verified local path for [model], or `null` if it is absent.
+  ///
+  /// Throws [FormatException] when the file exists but fails the SHA-256 check.
+  Future<String?> verifiedModelPath(VoiceModelSpec model);
+
+  /// Releases HTTP resources owned by the store.
+  Future<void> dispose();
+}
+
+/// [VoiceModelStore] backed by the whisper.cpp plugin's resumable downloader
+/// and application-support model directory.
+class WhisperModelStore implements VoiceModelStore {
+  factory WhisperModelStore({
+    WhisperModelManager? manager,
+    bool allowInsecureHttp = false,
+  }) => WhisperModelStore._(manager, allowInsecureHttp);
+
+  WhisperModelStore._(this._manager, this._allowInsecureHttp);
+
+  WhisperModelManager? _manager;
+  final bool _allowInsecureHttp;
+
+  WhisperModelManager get _active => _manager ??= WhisperModelManager();
+
+  @override
+  Future<Set<String>> installedModelIds(List<VoiceModelSpec> models) async {
+    final files = await _active.list();
+    final byName = <String, File>{
+      for (final file in files) p.basename(file.path): file,
+    };
+    final installed = <String>{};
+    for (final model in models) {
+      final file = byName[model.fileName];
+      if (file == null) {
+        continue;
+      }
+      try {
+        if (await file.length() == model.sizeBytes) {
+          installed.add(model.id);
+        }
+      } on FileSystemException {
+        // Treat an unreadable entry as not installed; the user can re-download.
+      }
+    }
+    return installed;
+  }
+
+  @override
+  Stream<VoiceDownloadProgress> download(VoiceModelSpec model) async* {
+    final manager = _active;
+    final stream = manager.download(
+      Uri.parse(model.url),
+      model.fileName,
+      sha256Hex: model.sha256,
+      allowInsecureHttp: _allowInsecureHttp,
+    );
+    await for (final progress in stream) {
+      yield VoiceDownloadProgress(
+        receivedBytes: progress.received,
+        totalBytes: progress.total > 0 ? progress.total : model.sizeBytes,
+      );
+    }
+  }
+
+  @override
+  Future<void> delete(VoiceModelSpec model) async {
+    final manager = _active;
+    final directory = await manager.directory;
+    for (final name in [model.fileName, '${model.fileName}.part']) {
+      final file = File(p.join(directory.path, name));
+      if (await file.exists()) {
+        await file.delete();
+      }
+    }
+  }
+
+  @override
+  Future<String?> verifiedModelPath(VoiceModelSpec model) async {
+    final manager = _active;
+    final descriptor = WhisperModelDescriptor(
+      id: model.id,
+      fileName: model.fileName,
+      url: model.url,
+      sha256: model.sha256,
+      approximateBytes: model.sizeBytes,
+      languageScope: model.isMultilingual
+          ? WhisperModelLanguageScope.multilingual
+          : WhisperModelLanguageScope.english,
+      purpose: WhisperModelPurpose.transcription,
+    );
+    final file = await manager.findCatalogModel(descriptor);
+    return file?.path;
+  }
+
+  @override
+  Future<void> dispose() async {
+    _manager?.close();
+    _manager = null;
+  }
+}

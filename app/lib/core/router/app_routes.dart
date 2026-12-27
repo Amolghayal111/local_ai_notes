@@ -6,6 +6,12 @@ abstract final class AppRoutes {
   static const String assistant = '/assistant';
   static const String settings = '/settings';
 
+  /// Phase 3 push-to-talk dictation tab (gated by `FEATURE_VOICE`).
+  static const String voice = '/voice';
+
+  /// Phase 3 lazy speech model download manager.
+  static const String models = '/settings/models';
+
   /// Path for an existing note in the editor.
   static String noteEditor(String noteId) => '/note/$noteId';
 }

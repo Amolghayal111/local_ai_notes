@@ -1,36 +1,63 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Root shell with the three primary destinations: Notes, Assistant, Settings.
-class AppShell extends StatelessWidget {
+import '../../../core/providers/app_providers.dart';
+
+/// Root shell with the primary destinations.
+///
+/// Branch order is fixed: Notes (0), Voice (1), Assistant (2), Settings (3).
+/// The Voice destination and its branch are hidden unless `FEATURE_VOICE` is
+/// enabled, leaving the Phase 0-2 three-tab layout unchanged by default.
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
+  static const List<int> _branchesWithoutVoice = [0, 2, 3];
+  static const List<int> _branchesWithVoice = [0, 1, 2, 3];
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final voiceEnabled = ref.watch(
+      appConfigProvider.select((config) => config.features.voice),
+    );
+    final visibleBranches = voiceEnabled
+        ? _branchesWithVoice
+        : _branchesWithoutVoice;
+    final selectedVisibleIndex = visibleBranches.indexOf(
+      navigationShell.currentIndex,
+    );
+
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (int index) {
+        selectedIndex: selectedVisibleIndex < 0 ? 0 : selectedVisibleIndex,
+        onDestinationSelected: (int visibleIndex) {
+          final branchIndex = visibleBranches[visibleIndex];
           navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
+            branchIndex,
+            initialLocation: branchIndex == navigationShell.currentIndex,
           );
         },
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.sticky_note_2_outlined),
             selectedIcon: Icon(Icons.sticky_note_2),
             label: 'Notes',
           ),
-          NavigationDestination(
+          if (voiceEnabled)
+            const NavigationDestination(
+              icon: Icon(Icons.mic_none_outlined),
+              selectedIcon: Icon(Icons.mic),
+              label: 'Voice',
+            ),
+          const NavigationDestination(
             icon: Icon(Icons.auto_awesome_outlined),
             selectedIcon: Icon(Icons.auto_awesome),
             label: 'Assistant',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.settings_outlined),
             selectedIcon: Icon(Icons.settings),
             label: 'Settings',

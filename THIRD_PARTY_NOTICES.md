@@ -5,11 +5,16 @@ below. All packages are used under their respective permissive licenses. The
 full license text for each package is available in the package source
 (pub.dev or the package's repository).
 
-**Phase 2 status:** no inference model file, no speech model, and no native
-LLM/ASR runtime is bundled or downloaded in this build. Model and runtime
-choices for later phases are documented in `docs/phase2-decisions.md`.
+**Phase 3 status:** no speech model file is bundled or downloaded in this
+repository or in the built app. With `FEATURE_VOICE=true`, the user can
+explicitly download a MIT-licensed whisper.cpp model from Hugging Face into
+app storage after the app has been installed. The MIT-licensed
+`whisper_cpp_flutter_plus` plugin ships the whisper.cpp v1.9.2, ggml, and
+parakeet native libraries for Android arm64-v8a / armeabi-v7a (and iOS).
+Runtime and model choices are documented in `docs/phase2-decisions.md` and
+`docs/phase3-decisions.md`.
 
-Last updated: 2026-12-26 (Phase 2).
+Last updated: 2026-12-27 (Phase 3).
 
 ---
 
@@ -29,6 +34,10 @@ Last updated: 2026-12-26 (Phase 2).
 | `flutter_secure_storage` | 11.2.0 | BSD-3-Clause | Copyright 2017 German Saprykin |
 | `uuid` | 4.7.0 | MIT | Copyright (c) 2021 Yulian Kuncheff |
 | `url_launcher` (+ Android/iOS/platform packages) | 6.3.3 (platform packages as resolved in `app/pubspec.lock`) | BSD-3-Clause | Copyright 2013 The Flutter Authors |
+| `whisper_cpp_flutter_plus` | 0.5.1 | MIT | Copyright (c) 2026 Gurwinder Singh. Vendors whisper.cpp v1.9.2, ggml, and parakeet core (MIT, Copyright (c) 2023–2026 The ggml authors); native bridges and model manager/recorder bindings. |
+| `http` (transitive, via `whisper_cpp_flutter_plus`) | 1.7.0 | BSD-3-Clause | Copyright 2014, the Dart project authors |
+| `ffi` (transitive, via `whisper_cpp_flutter_plus`) | 2.2.0 | BSD-3-Clause | Copyright 2019, the Dart project authors |
+| `crypto` (via `whisper_cpp_flutter_plus`; direct dev dependency for tests) | 3.0.8 | BSD-3-Clause | Copyright 2015, the Dart project authors |
 
 Notes:
 
@@ -37,6 +46,40 @@ Notes:
 - `url_launcher` is used only to open the system dialer via `tel:` after the
   user confirms a `dial_phone` assistant action. Android declares `VIEW` and
   `DIAL` `<queries>` entries for `tel:`; iOS uses standard `tel:` URL opening.
+- `whisper_cpp_flutter_plus` provides the on-device whisper.cpp ASR bindings,
+  the 16 kHz in-memory PCM recorder stream, and the resumable SHA-256-checked
+  model download manager. The debug APK packages `libwhisper.so`,
+  `libwhisper_flutter.so`, `libggml.so`, `libggml-base.so`,
+  `libggml-cpu.so`, and `libparakeet.so` for `arm64-v8a` and
+  `armeabi-v7a` only. The app uses transcription and PCM capture only;
+  parakeet (shipped inside the plugin's MIT-licensed core) and Silero VAD are
+  not invoked by app code. No speech model is bundled.
+- `crypto` is a direct dev dependency used by `voice_model_store_test.dart`
+  to compute SHA-256 digests; it is also a runtime dependency of
+  `whisper_cpp_flutter_plus` and is shipped because the plugin uses it.
+
+## Downloaded speech models (not bundled)
+
+Model files are **not** in this repository or in the APK/IPA. When the user
+taps **Download** in the model manager (only when `FEATURE_VOICE=true`),
+the app fetches one of the files below over HTTPS from Hugging Face, verifies
+its SHA-256, and stores it in app-private storage. The source revision is
+pinned in `app/lib/features/voice/domain/voice_model.dart`:
+
+- Repository: `https://huggingface.co/ggerganov/whisper.cpp` (MIT)
+- Revision: `5359861c739e955e79d9a303bcbc70fb988958b1`
+- Upstream models: OpenAI Whisper (MIT); GGML conversions distributed by
+  `ggerganov/whisper.cpp`
+- Attribution shown in the app: `License: MIT · Source: ggerganov/whisper.cpp`
+
+| File | Size (bytes) | SHA-256 | Language |
+|---|---|---|---|
+| `ggml-tiny.en.bin` | 77,704,715 | `921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f` | English only |
+| `ggml-base.en.bin` | 147,964,211 | `a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002` | English only |
+| `ggml-small-q5_1.bin` | 190,085,487 | `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb` | Multilingual incl. Hindi (5-bit quantized) |
+
+Sizes, SHA-256 values, and license tags were checked on 2026-12-27; re-verify
+before changing the pinned revision or host.
 
 ## Development-only dependencies (not shipped in the app)
 
@@ -46,6 +89,7 @@ Notes:
 | `flutter_lints` | 6.0.0 | BSD-3-Clause | Copyright 2013 The Flutter Authors |
 | `drift_dev` | 2.36.0 | MIT | Copyright (c) 2021 Simon Binder |
 | `build_runner` | 2.17.2 | BSD-3-Clause | Copyright 2016, the Dart project authors |
+| `crypto` | 3.0.8 | BSD-3-Clause | Copyright 2015, the Dart project authors (also a runtime dependency of `whisper_cpp_flutter_plus`) |
 
 ## Project-authored content
 
@@ -54,21 +98,27 @@ Notes:
 - All Dart source and tests under `app/lib` and `app/test` — original code
   written for Local AI Notes (clean-room policy; see
   `docs/phase2-decisions.md`).
+- `app/lib/features/voice/domain/voice_model.dart` and the Phase 3 UI copy —
+  original code and text; model facts (sizes, hashes, license, source) come
+  from the pinned Hugging Face repository metadata.
 
 ## Researched but NOT included (for future phases)
 
 These were evaluated for later phases and are **not** part of the current
-build. License tags were checked on 2026-12-26 and must be re-verified before
-adoption:
+build. License tags were checked on 2026-12-26 (and 2026-12-27 for whisper
+items) and must be re-verified before adoption:
 
-- llama.cpp (MIT), whisper.cpp (MIT), ONNX Runtime (MIT), LiteRT-LM
-  (Apache-2.0), sherpa-onnx (Apache-2.0) — candidate runtimes, not linked.
+- llama.cpp (MIT), ONNX Runtime (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx
+  (Apache-2.0) — candidate runtimes, not linked. whisper.cpp and ggml are
+  linked only through `whisper_cpp_flutter_plus` in Phase 3.
 - `llamadart` (MIT), `llama_cpp_dart` (MIT), `flutter_gemma` (MIT),
   `onnxruntime` (MIT), `flutter_onnxruntime` (MIT) — candidate Flutter
   packages, not added.
-- Qwen3 models (Apache-2.0), `intfloat/multilingual-e5-small` (MIT),
-  `openai/whisper-small` (Apache-2.0), Gemma 4 E2B (Apache-2.0 as tagged on
-  Hugging Face), SmolLM3-3B (Apache-2.0) — candidate models, not downloaded.
-- `whisper_flutter_new` (GPL-3.0), Meta MMS ASR (CC-BY-NC), and model families
-  tagged `other` (LFM2.5) or `gemma` (EmbeddingGemma) — require review or are
-  excluded under the project's permissive-license policy.
+- Qwen3 models (Apache-2.0), `intfloat/multilingual-e5-small` (MIT), Gemma 4
+  E2B (Apache-2.0 as tagged on Hugging Face), SmolLM3-3B (Apache-2.0) —
+  candidate models, not downloaded.
+- `whisper_flutter_new` (GPL-3.0), `whisper_ggml` (LGPL-3.0 via ffmpeg-kit),
+  Meta MMS ASR (CC-BY-NC), and model families tagged `other` (LFM2.5) or
+  `gemma` (EmbeddingGemma) — require review or are excluded under the
+  project's permissive-license policy. Device `SpeechRecognizer` was not used
+  in Phase 3 (offline behavior cannot be guaranteed across OEMs).

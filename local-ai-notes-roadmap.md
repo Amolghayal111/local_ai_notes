@@ -155,11 +155,12 @@ app/lib/
 **Exit:** common commands/FAQs work offline; no destructive action without confirm.
 **Status:** Complete. Verification, license/engine decisions, and handoff notes are in `AI_Notes1/build.md` and `AI_Notes1/docs/phase2-decisions.md`.
 
-### Phase 3 — Voice MVP (Week 3-4)
-- [ ] Push-to-talk mic flow + permissions.
-- [ ] On-device ASR integration + transcript editor + save.
-- [ ] Model download manager (size/checksum/progress/delete).
+### Phase 3 — Voice MVP (Week 3-4) — IMPLEMENTED (real-device ASR check pending)
+- [x] Push-to-talk mic flow + permissions.
+- [x] On-device ASR integration + transcript editor + save.
+- [x] Model download manager (size/checksum/progress/delete).
 **Exit:** dictate -> transcript -> edit -> save works offline; no audio stored/sent.
+**Status:** Implemented; `FEATURE_VOICE` stays off by default and gates every voice UI/route. Verified by automated tests (159 total) and emulator smoke for gated UI plus real model download/checksum/install/delete; the x86_64 emulator cannot run the arm-only whisper libs. On-device transcription, the Dimensity 6300 / 6 GB benchmark, and Hindi WER still need a physical arm64 device. Details and pending owner decisions are in `AI_Notes1/docs/phase3-decisions.md` and `AI_Notes1/build.md`.
 
 ### Phase 4 — Smart On-Device (Week 5-6)
 - [ ] Semantic FAQ/notes embeddings.

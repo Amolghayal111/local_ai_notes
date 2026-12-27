@@ -1,0 +1,396 @@
+# Phase 3 — Voice MVP: Decisions, Models & Handoff
+
+**Date:** 2026-12-27
+**Scope:** Phase 3 of the Local AI Notes roadmap — push-to-talk dictation with
+runtime permissions, on-device speech recognition, an editable transcript that
+saves as a local note, and a lazy model download manager (size, checksum,
+progress, delete). No embeddings, intent model, cloud AI, or sync work was
+started; `FEATURE_LOCAL_MODEL`, `FEATURE_CLOUD_AI`, and `FEATURE_SYNC` remain
+`false` and un-wired. `FEATURE_VOICE` remains `false` by default.
+
+This document records the Phase 3 decisions (several need owner sign-off),
+the exact model catalog, the privacy design, and what is still unverified.
+
+---
+
+## 1. Decisions taken (owner sign-off requested)
+
+| # | Decision | Status / why | What the owner should confirm |
+|---|---|---|---|
+| 1 | **ASR runtime is whisper.cpp only for this MVP** via `whisper_cpp_flutter_plus 0.5.1` (MIT). Device `SpeechRecognizer` is not used in Phase 3. | `docs/phase2-decisions.md` suggested "device STT guarded offline first, whisper.cpp fallback". In practice Android/OEM speech services cannot be guaranteed to stay offline or avoid network/model-download behavior across ROMs, so the MVP uses one deterministic, fully local engine. Device STT can still be added later as a zero-download option. | Accept whisper.cpp-only for MVP, or ask for a device-STT path in a later phase. |
+| 2 | **Model host is Hugging Face `ggerganov/whisper.cpp`, pinned to commit `5359861c739e955e79d9a303bcbc70fb988958b1`**, with exact sizes and SHA-256 values checked into code. | Download URLs are immutable-style `/resolve/<commit>/<file>` links; the downloader verifies SHA-256 before a file becomes usable, and the store re-verifies at first model load. | Confirm HF is an acceptable host for India/users (reachability, mirroring). A self-hosted/CDN mirror would only require changing catalog URLs/checksums. |
+| 3 | **Three model tiers: Tiny English (default), Base English, Small Multilingual (5-bit).** | Covers fast English, better English, and Hindi/multilingual. All are MIT-tagged and small enough for mid-range phones; tiers are user-downloaded only. | Confirm the tier list/default. Optional follow-up: gate Small Multilingual to 6 GB+ devices (currently shown to everyone with "Best on 6 GB+ phones" copy). |
+| 4 | **Microphone-denied UX uses guidance text only** ("Allow microphone access in your device settings, then try again"). | No extra settings-opening plugin was added; avoids another platform dependency. | Decide whether a future build should add an "Open settings" button (needs `app_settings`-style plugin or platform channel). |
+| 5 | **No audio retention at all.** Recorder streams 16 kHz mono PCM into memory; buffers are cleared after transcription/cancel; nothing is written to disk or uploaded. Only model files are downloaded (on explicit tap). | Meets the roadmap exit criterion "no audio stored/sent" by construction. | Confirm this is the desired privacy default (no saved recordings feature in MVP). |
+| 6 | **x86_64 emulator is not a transcription target.** The plugin ships native whisper libs only for Android `arm64-v8a` and `armeabi-v7a`. | Emulator smoke verified the gated UI, model manager, **real download/checksum/install/delete**, and graceful `modelUnavailable` handling when transcription is attempted without arm libs. | **Physical arm64 Android device needed** for end-to-end dictation + the Dimensity 6300 / 6 GB benchmark (see §6). |
+| 7 | **iOS is implemented but unverified.** | `NSMicrophoneUsageDescription` added; plugin supports iOS 14+ and the app targets iOS 15.0. No macOS/Xcode is available in this environment. | Build/run on an iOS device or simulator with mic later. |
+
+### Rejected alternatives (recorded for license/source hygiene)
+
+| Option | Finding | Decision |
+|---|---|---|
+| Android `SpeechRecognizer` | Offline/no-network behavior varies by OEM and may trigger network/model downloads; not guaranteed local-only. | Not used in MVP; possible later zero-download path. |
+| `whisper_flutter_new` | GPL-3.0. | **Blocked** by permissive-only policy. |
+| `whisper_ggml` | Pulls LGPL-3.0 `ffmpeg-kit`-based media dependency. | **Blocked** (LGPL). |
+| `sherpa_onnx` | Apache-2.0, but no single-file model/shim matching the app's simple catalog workflow; Phase 2 research also found no Hindi model. | Kept in reserve; not added. |
+| `whisper_cpp_flutter_plus` | MIT; vendors whisper.cpp v1.9.2 + ggml + parakeet core (MIT); native Android build for arm64-v8a/armeabi-v7a. | **Adopted** (pinned `0.5.1`). |
+
+---
+
+## 2. Model catalog (lazy downloads, never bundled)
+
+Defined in `app/lib/features/voice/domain/voice_model.dart`. Model files are
+**not** in the repository or APK/IPA. The UI shows display name, tier badge,
+size in bytes, language coverage, license, source, and full SHA-256.
+
+| Id | Display name | File | Size (bytes) | Size label | Language | Badge | SHA-256 |
+|---|---|---|---|---|---|---|---|
+| `tiny-en` | Tiny English | `ggml-tiny.en.bin` | 77,704,715 | 74.1 MB | English only (`languageTag: en`) | Fast | `921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f` |
+| `base-en` | Base English | `ggml-base.en.bin` | 147,964,211 | 141.1 MB | English only (`en`) | Balanced | `a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002` |
+| `small-multi` | Small Multilingual | `ggml-small-q5_1.bin` | 190,085,487 | 181.3 MB | Multilingual incl. Hindi (`auto`) | Multilingual | `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb` |
+
+URL template (all three files):
+`https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/<file>`
+
+License and source recorded in the app: **MIT**, `ggerganov/whisper.cpp`.
+Sizes and SHA-256 values are the Hugging Face LFS metadata for that pinned
+revision (checked 2026-12-27). The files are GGML conversions of OpenAI
+Whisper weights (OpenAI Whisper is MIT-licensed). `ggml-small-q5_1.bin` is a
+5-bit quantized multilingual model; `languageTag: auto` lets whisper.cpp
+auto-detect the language.
+
+Re-verify sizes/checksums if the pinned revision or host changes. The
+downloader verifies SHA-256 itself, and `WhisperModelStore.verifiedModelPath`
+hashes again through the plugin's `WhisperModelManager.findCatalogModel`
+before the first model load per session; a mismatch raises `FormatException`,
+which the session handles as a damaged model (file removed, actionable
+notice shown).
+
+### Storage location
+
+`WhisperModelManager` defaults to the app-support directory's
+`whisper_models/` folder. On the Android emulator that was
+`/data/user/0/com.localainotes.local_ai_notes/files/whisper_models/`.
+Partial downloads are `*.part` files in the same folder and are resumed by
+the plugin's downloader. No model is bundled, and nothing is downloaded until
+the user taps **Download** in the model manager.
+
+---
+
+## 3. Runtime architecture and behavior
+
+### 3.1 Feature gating and UI
+
+- `FEATURE_VOICE=false` (default): the shell keeps the original 3 tabs
+  (Notes / Assistant / Settings) with unchanged indices/destinations; the
+  Settings `On-device models` tile keeps the disabled "Soon" state; `/voice`
+  and `/settings/models` render a gated "Voice input is off in this build"
+  message if reached directly.
+- `FEATURE_VOICE=true`: the shell adds a **Voice** tab (order Notes / Voice /
+  Assistant / Settings) and the Settings **Models & downloads** card opens
+  `/settings/models`.
+- A second, in-memory gate: the existing Settings **Voice input** switch is
+  still off by default. The Voice tab shows a "Voice input is off" card with
+  **Turn on voice input**; enabling writes only the in-memory setting. No
+  speech model is ever downloaded automatically.
+- Voice tab (`Voice note`, subtitle `On-device dictation`):
+  - privacy banner ("Audio is transcribed on this device, then discarded.
+    Nothing is recorded to a file or uploaded."),
+  - model status card (none installed → **Choose a model**;
+    installed → "Speech model ready" + **Manage** + choice chips when more
+    than one model is installed),
+  - push-to-talk control: hold the mic (`Listener` pointer down/up/cancel;
+    releasing stops and transcribes), with a tap-to-toggle fallback
+    ("Prefer tapping? Start recording" → "Stop & transcribe"),
+  - review card (after transcription): editable **Title** (suggested from
+    the first words of the transcript) and **Transcript**, **Discard** and
+    **Save note**. Saving creates a note through `NotesRepository` with
+    `source: NoteSource.voice`, shows "Saved to Notes" with **Open** (opens
+    the note editor), and resets the review card. Saved notes appear in Notes
+    and the editor like any other note.
+  - Lifecycle: pausing/hiding the app cancels an active take/transcription.
+- Model manager (`On-device models`, root route `/settings/models`):
+  - per-model card: name, badge, description, size (label + exact bytes),
+    language, `License: MIT · Source: ggerganov/whisper.cpp`, full SHA-256,
+    status/action area;
+  - **Download** → determinate progress bar + `"NN% · X MB of Y MB"` +
+    **Cancel**; **Cancel** stops the stream and leaves partial bytes on disk
+    for resume; failures show actionable text and **Retry**;
+  - **Installed** → **Delete** with confirmation dialog ("Delete model?
+    Delete <name> (<size>) from this device?…"); delete removes both the
+    model file and any `.part` file, and asks the voice session to unload the
+    active engine when that model was loaded;
+  - users are told that no model is bundled, files come from Hugging Face
+    over HTTPS, and SHA-256 is verified before use.
+
+### 3.2 Dictation state machine
+
+`VoiceSessionController` (`Notifier<VoiceSessionState>`):
+
+- Phases: `idle → recording → transcribing → review` (plus notices).
+- Guards: a model must be installed and selected; otherwise `noModel`.
+  Permission is requested through `WhisperRecorder.requestPermission()`
+  (`permissionDenied` if refused); failures map to `micError`.
+- Capture: 16 kHz mono PCM chunks (100 ms chunks) stream from
+  `WhisperRecorder.start(sampleRate: 16000, chunkMilliseconds: 100)` into an
+  in-memory list of `Float32List`s. **No file is written.**
+- Limits: maximum take length 60 s (auto-stop at 60 s); takes shorter than
+  400 ms are rejected with `tooShort` after the mic is released.
+- Transcription: the first take per selected model calls
+  `store.verifiedModelPath(model)` (SHA-256 verification) then
+  `WhisperEngine.load(path)`; subsequent takes reuse the loaded engine until
+  the model changes, is deleted, fails, or the provider disposes (unload).
+  `transcribe` runs with `language: 'en'` or `'auto'` per the model and
+  `WhisperPerformanceMode.responsive`; progress 0–100 maps to the bar.
+- Transcript cleanup (`cleanTranscript`): trims, strips whisper edge
+  silent-audio markers such as `[BLANK_AUDIO]` / `[SILENCE]`, collapses
+  whitespace. If nothing remains → `noSpeech`; otherwise enters `review`.
+- Cancel: allowed while recording or transcribing. During transcription it
+  bumps a generation counter and calls `VoiceTranscriber.cancel()`
+  (`WhisperTask.cancel()`); late results are ignored. Buffered audio is
+  cleared. Discard in review clears the transcript.
+- Failure notices (`VoiceNotice`): `noModel`, `permissionDenied`, `micError`,
+  `tooShort`, `noSpeech`, `transcriptionFailed`, `modelUnavailable`,
+  `modelDamaged`. `noModel`/`modelDamaged` banners offer
+  **Open models & downloads**.
+- Vanished file: `verifiedModelPath` returns `null` → session logs
+  `voice.model_missing`, rescans storage, and shows `noModel`.
+  Checksum mismatch → `reportCorrupt` removes the file, clears selection,
+  and shows `modelDamaged`.
+- Teardown: provider disposal cancels subscriptions, clears buffers, stops an
+  active recorder, and unloads the engine. Audio subscriptions are detached
+  without blocking state updates on stream teardown; callbacks ignore chunks
+  once a take is ending/cancelled.
+
+### 3.3 Privacy and logging
+
+- Audio: memory only (`Float32List` buffers); cleared in `_takeSamples()`,
+  `_clearBuffer()`, cancel, error, discard, and provider disposal. The
+  recorder path never writes recording files. The only network traffic is
+  downloading a model file after an explicit user tap.
+- Transcripts and note content: never logged. Log calls use `AppLogger` with
+  whitelisted metadata only (`feature`, `mode` = catalog model id or
+  assistant-like fixed values, `status`, `phase`, `duration_ms`); error logs
+  store only the exception runtimeType.
+- Voice events:
+  - `voice.permission` (`status: granted|denied`)
+  - `voice.record` (`phase: started|stopped|cancelled`; `status: ok|too_short`)
+  - `voice.transcribe` (`status: ok|empty`, `duration_ms`)
+  - `voice.model_download` (`phase: started|cancelled|completed`,
+    `duration_ms` on completion)
+  - `voice.model_select` (`status: ok`)
+  - `voice.model_delete` (`phase: completed`)
+  - `voice.model_corrupt` (`status: removed`)
+  - `voice.model_missing` (warning; `mode: <model id>`)
+  - `voice.note_saved` (`status: ok`)
+  - Failures: `voice.permission_failed`, `voice.record_failed`,
+    `voice.model_load_failed`, `voice.transcribe_failed`,
+    `voice.model_download_failed` (`status: checksum|network|storage|unknown`),
+    `voice.model_delete_failed`, `voice.model_corrupt_delete_failed`,
+    `voice.models_scan_failed`, `voice.note_save_failed`.
+- No audio, transcript text, note title/body/tags, word counts, or user
+  queries are logged.
+
+### 3.4 Permissions and platform config
+
+- Android (`app/android/app/src/main/AndroidManifest.xml`):
+  `RECORD_AUDIO`, `INTERNET`, and
+  `<uses-feature android:name="android.hardware.microphone" android:required="false" />`.
+  No storage permission is needed (app-private storage). The plugin manifest
+  also declares `RECORD_AUDIO`.
+- iOS (`app/ios/Runner/Info.plist`): `NSMicrophoneUsageDescription`.
+- Permissions are requested at the moment of the first take, not at launch.
+  Denied permission shows manual-settings guidance (see decision #4).
+
+---
+
+## 4. Model manager internals
+
+- `VoiceModelStore` (interface) + `WhisperModelStore` (plugin-backed):
+  - `installedModelIds`: lists `.bin` files in the model directory and
+    compares exact file length (fast scan only; real SHA-256 is enforced on
+    download and at first load).
+  - `download`: wraps `WhisperModelManager.download` (resumable, HTTPS-only,
+    checksum-verified `.part` → final rename) and maps bytes progress.
+  - `delete`: removes `<file>` and `<file>.part` if present; missing files are
+    a no-op.
+  - `verifiedModelPath`: `findCatalogModel` descriptor lookup with expected
+    SHA-256; returns `null` when absent, throws `FormatException` on mismatch.
+  - `dispose`: closes the manager (HTTP resources).
+- `VoiceModelsController` (`Notifier<VoiceModelsState>`):
+  - refreshes the installed scan on build (microtask) and never downloads
+    automatically;
+  - entries: `checking`, `notDownloaded`, `downloading`, `deleting`,
+    `installed`, `failed`; percent/bytes progress; error kinds `network`
+    (`SocketException`, `HttpException`, `TimeoutException`,
+    `HandshakeException`), `checksum` (`FormatException`), `storage`
+    (`FileSystemException`), `unknown`;
+  - only one download per model; busy entries survive refresh; failed entries
+    keep their error until retried;
+  - cancel bumps the generation, removes the subscription, resets status to
+    `notDownloaded` (partial stays on disk for resume), and logs
+    `phase: cancelled`; late progress is ignored;
+  - deleting a downloading model cancels first; delete failure leaves an
+    installed entry visible with a storage error;
+  - selection: `selectModel` only selects installed models; when the selected
+    model is removed, selection falls back to the first installed model in
+    catalog order (or none); a completed download becomes selected if nothing
+    installed was selected.
+  - `reportCorrupt` deletes a failed-checksum file and clears selection.
+
+---
+
+## 5. Dependencies added in Phase 3
+
+| Addition | Version | License | Purpose / notes |
+|---|---|---|---|
+| `whisper_cpp_flutter_plus` | `0.5.1` (pinned) | MIT (Copyright (c) 2026 Gurwinder Singh) | Native whisper.cpp bindings, PCM recorder stream, resumable checksum-verifying downloader, model manager. Vendors whisper.cpp v1.9.2, ggml, and parakeet core under MIT (Copyright (c) 2023–2026 The ggml authors). |
+| `http` | `1.7.0` (transitive) | BSD-3-Clause (Dart project authors) | Pulled by the plugin for HTTP downloads. |
+| `ffi` | `2.2.0` (transitive) | BSD-3-Clause (Dart project authors) | Pulled by the plugin for native bindings. |
+| `crypto` | `3.0.8` (dev dependency in this app; also a plugin dependency) | BSD-3-Clause (Dart project authors) | Used by `voice_model_store_test.dart` to compute SHA-256 of test payloads. |
+
+Native libraries packaged in the debug APK (arm64-v8a and armeabi-v7a only):
+`libwhisper.so`, `libwhisper_flutter.so`, `libggml.so`, `libggml-base.so`,
+`libggml-cpu.so`, `libparakeet.so` (plugin-internal core; not referenced by
+this app's Dart code). No model file is packaged.
+
+No GPL/AGPL/LGPL code, no CC-NC models, and no model binaries were added.
+See `../THIRD_PARTY_NOTICES.md` for attribution.
+
+---
+
+## 6. Verification status and what is still needed
+
+### Verified in this environment
+
+- **Automated:** `dart format lib test` clean, `flutter analyze` clean, and
+  **159 tests pass** (114 prior + 45 new Phase 3 tests):
+  - `test/features/voice/voice_model_store_test.dart` — catalog pinning
+    (HTTPS, pinned revision, SHA-256 format), real download with local HTTP
+    server, progress, SHA-256 verification, mismatch rejection (no leftover
+    file/partial), resume from `.part`, delete (model + `.part`, missing is
+    safe), size-based scan, corrupted equal-size file rejection.
+  - `test/features/voice/voice_models_controller_test.dart` — lazy scan/no
+    auto-download, progress/completion/selection, checksum failure + retry,
+    network/storage/unknown error mapping, cancel + resume, delete during
+    download, delete failure, select-only-installed/fallback,
+    `reportCorrupt`, failed scan recovery, log metadata/privacy.
+  - `test/features/voice/voice_session_controller_test.dart` — transcript
+    cleanup, no-model/permission-denied/mic errors/short takes/silence,
+    in-memory transcription + clean transcript, buffer clearing and model
+    reuse/reload, 60 s auto-stop, cancel during recording/transcription (+
+    late result ignored), load/transcribe errors + retry, vanished model,
+    corrupt model removal + re-download, recorder errors/stream end,
+    unload-on-model-removed, disposal, privacy-safe logs.
+  - `test/features/voice/voice_flow_test.dart` — flag-off 3-tab shell +
+    disabled Settings tile + gated pages; flag-on 4-tab shell, Settings →
+    model manager navigation, model details (size/language/license/source/
+    SHA-256), nothing auto-downloads; download progress/cancel/checksum
+    error/retry/installed/delete confirm; full dictate → edit → save flow
+    (saved note has `NoteSource.voice`, SnackBar "Saved to Notes", Open goes
+    to editor, note appears in Notes); denied permission / too-short /
+    silence notices; vanished model notice → model manager; in-flight
+    transcription cancel + late result ignored; multilingual model switch
+    (`auto`); gated page messages.
+- **APK build:** `flutter build apk --debug` succeeds with the new manifest;
+  `--dart-define=FEATURE_VOICE=true` build also succeeds; arm-only whisper
+  libs present under `lib/arm64-v8a/` and `lib/armeabi-v7a/`; manifest has
+  `INTERNET` and `RECORD_AUDIO`.
+- **Emulator smoke (`Medium_Phone`, Android 16K x86_64, `FEATURE_VOICE=true`
+  build):**
+  - 4-tab shell with Voice tab; Notes data from Phase 2 still listed;
+  - Voice tab shows enable card while Voice input is off; enabling shows
+    "No speech model yet"; Settings tile and "Choose a model" open the model
+    manager; all three model cards render metadata;
+  - real **Tiny English download** from Hugging Face completed in ~70 s:
+    progress UI advanced, `files/whisper_models/ggml-tiny.en.bin.part` grew
+    and was replaced by `ggml-tiny.en.bin` of exactly **77,704,715 bytes**
+    (checksum verified by the plugin), status → **Installed**;
+  - Voice page showed "Speech model ready · Tiny English · 74.1 MB ·
+    English only";
+  - dictation attempt on x86_64: recording UI worked with `RECORD_AUDIO`
+    granted via adb; after Stop, "Transcribing on this device… / Starting
+    the speech model…" appeared, then failed gracefully with "Couldn't start
+    the speech model on this device…" (no crash; expected because the
+    plugin ships no x86_64 whisper libs);
+  - **Delete** with confirmation removed the file (directory empty), status
+    returned to Not downloaded, and the Voice page returned to "No speech
+    model yet";
+  - `adb logcat` showed no `E/flutter`, `FATAL EXCEPTION`,
+    `Unhandled Exception`, or `UnsatisfiedLinkError` entries.
+- **Screenshots in `AI_Notes1/artifacts/`:** `phase3_home.png`,
+  `phase3_voice_off.png`, `phase3_models.png`,
+  `phase3_models_downloading.png`, `phase3_models_installed.png`,
+  `phase3_voice_ready.png`, `phase3_recording.png`,
+  `phase3_transcribing_emu.png`.
+
+### NOT yet verified — requires owner/hardware
+
+- **End-to-end speech recognition on a real arm64 Android device** (microphone
+  permission flow, real speech → transcript, edit → save with
+  `source: voice`, airplane-mode offline run, confirmation that no audio
+  files are created). The x86_64 emulator cannot load the plugin's arm-only
+  native libraries.
+- **Three-point device benchmark** (roadmap/per Phase 2 gate) on a physical
+  Dimensity 6300 / 6 GB (or equivalent) phone with real voice notes and Hindi
+  samples:
+  1. model load time, per-take latency/RTF, peak memory, and crash/OOM
+     behavior for `tiny-en`, `base-en`, and `small-multi`;
+  2. English transcription quality on normal note dictation;
+  3. Hindi word error rate with `small-multi` (auto language), plus whether
+     the default should stay Tiny English or switch per device RAM.
+- **iOS build/run** (no macOS/Xcode here): plugin iOS build, microphone
+  permission prompt text, and model download/transcription on an iOS device.
+- **Model re-verification:** if Hugging Face metadata/revision or the plugin
+  version changes, re-check sizes, SHA-256 values, licenses, and the notice
+  text in the model manager.
+
+---
+
+## 7. What is intentionally NOT in Phase 3
+
+- No device `SpeechRecognizer` fallback, no streaming/partial transcription
+  results, no always-listening, no wake word, no TTS/barge-in.
+- No saved audio recordings, playback, or audio export; audio is memory-only.
+- No embeddings/semantic search, on-device LLM/intent model, cloud AI, or
+  sync/outbox worker (Phases 4–6). `FEATURE_LOCAL_MODEL`, `FEATURE_CLOUD_AI`,
+  `FEATURE_SYNC` remain off and unwired.
+- No model auto-download, no bundled model files, no fine-tuning/custom
+  models, no background download service.
+- No settings deep-link plugin; permission denial is guidance-only.
+- `voiceEnabled` remains in-memory only (resets to off on app restart), like
+  Phase 0–2 settings; persistence is out of scope for this phase.
+
+---
+
+## 8. File map (under `app/`)
+
+| File | Purpose |
+|---|---|
+| `lib/features/voice/domain/voice_model.dart` | `VoiceModelSpec`, `VoiceModelCatalog` (3 pinned models), `formatByteSize`. |
+| `lib/features/voice/domain/voice_recorder.dart` | `VoiceAudioChunk`, `VoiceRecorder` interface. |
+| `lib/features/voice/domain/voice_transcriber.dart` | `VoiceTranscriber` interface (`loadModel`, `transcribe`, `cancel`, `unload`). |
+| `lib/features/voice/data/plugin_voice_recorder.dart` | `PluginVoiceRecorder` over `WhisperRecorder` (16 kHz, 100 ms chunks). |
+| `lib/features/voice/data/whisper_cpp_transcriber.dart` | `WhisperCppTranscriber` over `WhisperEngine`/`WhisperTask` (responsive mode, progress, cancel). |
+| `lib/features/voice/data/voice_model_store.dart` | `VoiceDownloadProgress`, `VoiceModelStore`, `WhisperModelStore` (download, verify, delete, `.part` handling). |
+| `lib/features/voice/application/voice_models_state.dart` | Model manager state, entries, error kinds, percent/fraction. |
+| `lib/features/voice/application/voice_models_controller.dart` | Lazy scan, download/cancel/delete/select/corrupt handling, privacy-safe logs. |
+| `lib/features/voice/application/voice_session_state.dart` | Phases, notices, duration/progress, transcript revision. |
+| `lib/features/voice/application/voice_session_controller.dart` | Push-to-talk state machine, in-memory PCM, transcription, cancel, cleanup/notices. |
+| `lib/features/voice/application/voice_providers.dart` | Riverpod providers for store, recorder, transcriber, controllers. |
+| `lib/features/voice/presentation/voice_page.dart` | Voice tab UI: enable card, model card, hold-to-talk, notices, review editor, save as note. |
+| `lib/features/voice/presentation/voice_models_page.dart` | `/settings/models` UI: metadata, progress, retry, delete confirmation, flag gate. |
+| `lib/core/router/app_routes.dart`, `app_router.dart` | `/voice` branch + `/settings/models` root route. |
+| `lib/features/shell/presentation/app_shell.dart` | Flag-aware 3/4-tab bottom navigation with index remapping. |
+| `lib/features/settings/presentation/settings_page.dart` | Gated "On-device models" entry (`on_device_models_tile`). |
+| `android/app/src/main/AndroidManifest.xml` | `RECORD_AUDIO`, `INTERNET`, optional microphone feature. |
+| `ios/Runner/Info.plist` | `NSMicrophoneUsageDescription`. |
+| `test/helpers/voice_fakes.dart` | `FakeVoiceModelStore`, `FakeVoiceRecorder`, `FakeVoiceTranscriber`. |
+| `test/helpers/test_app.dart` | Voice overrides in `pumpTestApp`; optional logger sink in harness. |
+| `test/features/voice/voice_model_store_test.dart` | Real local-HTTP download/checksum/resume/delete tests. |
+| `test/features/voice/voice_models_controller_test.dart` | Model manager controller tests. |
+| `test/features/voice/voice_session_controller_test.dart` | Dictation controller + cleanup + log privacy tests. |
+| `test/features/voice/voice_flow_test.dart` | Widget flows for gating, models UI, dictate/edit/save, notices, cancel. |
+
+Related docs: `../build.md` (Phase 3 log & verification),
+`../THIRD_PARTY_NOTICES.md`, `README.md`, `../local-ai-notes-roadmap.md`.

@@ -3,11 +3,15 @@
 Offline-first, privacy-first notes for Android and iOS.
 
 **Status:** Phase 0 (foundation), Phase 1 (Local Notes MVP), and Phase 2
-(Local Assistant) are complete. Phase 3 (voice) has not started. See
-[`../build.md`](../build.md) for the phase summaries,
-[`../local-ai-notes-roadmap.md`](../local-ai-notes-roadmap.md) for the
-roadmap, and [`../docs/phase2-decisions.md`](../docs/phase2-decisions.md)
-for engine/tier/license decisions and the clean-room policy.
+(Local Assistant) are complete. Phase 3 (Voice MVP) is implemented behind
+`FEATURE_VOICE` (off by default); automated tests and emulator model-manager
+smoke checks pass, while on-device whisper.cpp transcription still needs a
+physical arm64 device. See [`../build.md`](../build.md) for the phase
+summaries, [`../local-ai-notes-roadmap.md`](../local-ai-notes-roadmap.md)
+for the roadmap, [`../docs/phase2-decisions.md`](../docs/phase2-decisions.md)
+for engine/tier/license research and the clean-room policy, and
+[`../docs/phase3-decisions.md`](../docs/phase3-decisions.md) for the Phase 3
+voice decisions, model catalog, and pending verifications.
 
 ## What works now
 
@@ -32,9 +36,38 @@ for engine/tier/license decisions and the clean-room policy.
     immediate Undo.
   - "Delete everything / all notes / erase all data" never proposes a note
     action — it points to the confirmed Delete all data flow in Settings.
-- All optional AI/cloud/sync/voice features are still off by default
+- **Voice MVP** (only visible with `FEATURE_VOICE=true`; still off until you
+  turn on **Voice input** in Settings or from the Voice tab):
+  - Hold-to-talk dictation (pointer down/up; a tap-to-toggle fallback is also
+    available) with runtime microphone permission requested on first use.
+  - Audio is captured as 16 kHz mono PCM chunks **in memory only** — no
+    recording files are written or uploaded. Takes up to 60 s; very short
+    takes are rejected.
+  - On-device transcription with whisper.cpp via
+    `whisper_cpp_flutter_plus 0.5.1` (MIT); progress bar with Cancel.
+  - Editable review card (suggested title + transcript); **Save note**
+    stores a local note with `source: voice`, shows "Saved to Notes" with
+    **Open**, and resets the form. **Discard** drops the transcript.
+  - Model manager (Settings → *Models & downloads* → *On-device models*, or
+    from the Voice tab): lists Tiny English (74.1 MB), Base English
+    (141.1 MB), and Small Multilingual incl. Hindi (181.3 MB) with exact
+    bytes, license, source (`ggerganov/whisper.cpp`, MIT), and full SHA-256.
+    Models are **never bundled or auto-downloaded**; tap **Download** to
+    fetch over HTTPS, watch progress, cancel, retry after an error, or
+    delete after confirmation. Files live in app-private storage
+    (`whisper_models/`), and SHA-256 is checked on download and again before
+    the first load.
+  - Notes-only; no audio is retained after a take. Friendly notices cover
+    no model, permission denied, short takes, silence, mic errors, failed
+    transcription, and a vanished/corrupt model file.
+- All optional AI/cloud/sync features remain off by default
   (`FEATURE_LOCAL_MODEL`, `FEATURE_VOICE`, `FEATURE_CLOUD_AI`, `FEATURE_SYNC`
-  default `false`). No model files are bundled or downloaded.
+  default `false`). No model files are bundled.
+- Not yet verified: real-device (arm64) transcription and the Dimensity 6300
+  / Hindi benchmark; iOS builds require macOS/Xcode. The x86_64 emulator has
+  no arm-only whisper native libs, so dictation there shows a friendly
+  "Couldn't start the speech model" notice, while the model manager UI and
+  real model download/checksum/delete work.
 
 ## Quick start
 
@@ -51,6 +84,17 @@ Build-time flags (all AI/cloud/sync features default off):
 flutter run --dart-define=APP_ENV=dev --dart-define=FEATURE_VOICE=false
 ```
 
+To try the Voice MVP UI, build with the flag on:
+
+```powershell
+flutter run --dart-define=FEATURE_VOICE=true
+```
+
+Then open **Voice** → **Turn on voice input** → **Choose a model** →
+**Download** (needs internet for the one-time download) → hold the mic and
+speak → edit the transcript → **Save note**. After a model is downloaded,
+dictation itself performs no network requests (airplane mode works).
+
 Optional assistant help line (used only by the confirmed `call help`
 action; empty by default):
 
@@ -64,14 +108,31 @@ flutter run --dart-define=HELP_PHONE_NUMBER="+91 98765 43210"
 flutter test
 ```
 
-Suites cover schema v1 + FTS triggers, FTS query building, repository
-CRUD/search/trash/outbox/backup/persistence, widget flows (search, filters,
-autosave, card actions, settings backup/import/delete, shell navigation), and
-the Phase 2 assistant: strict action schema, rule parser, FAQ catalog +
-matcher, extractive summarizer, local assistant service, controller
-(confirm/cancel/undo/supersede/failure/log safety), and widget flows (FAQ,
-create, append/rename, delete + Undo, search/open note, summarize, screens,
-dial with confirm/cancel). 114 tests total.
+159 tests total. Suites cover schema v1 + FTS triggers, FTS query building,
+repository CRUD/search/trash/outbox/backup/persistence, widget flows (search,
+filters, autosave, card actions, settings backup/import/delete, shell
+navigation), the Phase 2 assistant (strict action schema, rule parser, FAQ
+catalog + matcher, extractive summarizer, local assistant service, controller
+confirm/cancel/undo/supersede/failure/log safety, and widget flows), and the
+Phase 3 voice MVP:
+
+- `voice_model_store_test.dart` — catalog pinning and a real download against
+  a local HTTP server (progress, SHA-256 verify/mismatch, resume, delete,
+  corrupted-file rejection).
+- `voice_models_controller_test.dart` — lazy scan, progress, cancel, delete,
+  error mapping, selection/fallback, corrupted-model handling, privacy-safe
+  logs.
+- `voice_session_controller_test.dart` — permission/short-take/silence
+  handling, in-memory PCM transcription, buffer clearing, model reuse/reload,
+  60 s auto-stop, cancel during recording/transcription, errors and
+  recovery, vanished/corrupt model handling, disposal, log privacy.
+- `voice_flow_test.dart` — flag-off 3-tab shell + gated pages; flag-on
+  4-tab shell, Settings/model-manager navigation, model metadata, download
+  progress/cancel/checksum error/retry/delete confirm, full dictate → edit →
+  save flow, notices, in-flight cancel, and multilingual model switch.
+- Native whisper.cpp inference itself is not executed in unit/widget tests
+  (fakes are used); device verification is tracked in
+  `../docs/phase3-decisions.md` §6.
 
 ## Contributor notes
 
@@ -80,17 +141,31 @@ dial with confirm/cancel). 114 tests total.
 - Drift codegen: `dart run build_runner build` (plain command; build_runner
   2.17 ignores `--delete-conflicting-outputs`). Do not add
   `sqlite3_flutter_libs`; Drift uses `sqlite3` native assets.
-- AI/cloud/voice features are behind `FeatureFlags` and must stay optional.
-  Phase 2 added no model/runtime dependency; only `url_launcher`
-  (BSD-3-Clause) for the confirmed dialer action — see
-  [`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
+- AI/cloud/voice/sync features are behind `FeatureFlags` and must stay
+  optional. `FEATURE_VOICE=true` is additionally gated by the in-memory
+  **Voice input** switch (off by default); every voice route/page renders a
+  gated message and the shell keeps its original 3-tab layout when the flag
+  is off.
+- Phase 3 added `whisper_cpp_flutter_plus 0.5.1` (MIT; pulls `http 1.7.0`
+  and `ffi 2.2.0`) and dev-only `crypto 3.0.8` — see
+  [`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). Do not add
+  `whisper_flutter_new` (GPL-3.0) or `whisper_ggml` (LGPL ffmpeg-kit).
+- Model files are never committed, bundled, or auto-downloaded. The catalog
+  in `lib/features/voice/domain/voice_model.dart` pins every URL to a
+  Hugging Face commit, exact byte size, and SHA-256; keep the model manager
+  UI copy (size/checksum/license/source) in sync with any catalog change.
+- The plugin ships native whisper/ggml/parakeet libraries for Android
+  `arm64-v8a` and `armeabi-v7a` only (no x86_64), so the x86_64 emulator
+  cannot transcribe; it still exercises the model manager and download
+  verification.
 - Clean-room rule: features/ideas from any notes app are fine, but do not
   copy code/assets from closed-source apps or AGPL/GPL projects (Joplin,
   Standard Notes, Logseq are AGPL and off-limits for code). Keep runtime and
   model dependencies permissively licensed and attributed.
-- Never log note text, titles, tags, transcripts, phone numbers, queries, or
-  other personal data; use `AppLogger` with whitelisted keys (`mode`,
-  `status`, `count`, etc.).
+- Never log note text, titles, tags, transcripts, audio, phone numbers,
+  queries, or other personal data; use `AppLogger` with whitelisted keys
+  (`mode`, `status`, `phase`, `duration_ms`, etc.). Error logs store only the
+  exception runtimeType.
 - `android/gradle.properties` sets `kotlin.incremental=false` so debug APK
   builds do not fail on locked Kotlin incremental cache files on Windows.
 - iOS builds require macOS/Xcode and are still unverified.

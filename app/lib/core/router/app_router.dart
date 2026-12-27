@@ -7,6 +7,8 @@ import '../../features/notes/presentation/note_editor_page.dart';
 import '../../features/notes/presentation/notes_list_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../features/shell/presentation/app_shell.dart';
+import '../../features/voice/presentation/voice_models_page.dart';
+import '../../features/voice/presentation/voice_page.dart';
 import '../providers/app_providers.dart';
 import 'app_routes.dart';
 
@@ -39,6 +41,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
+                path: AppRoutes.voice,
+                name: 'voice',
+                builder: (context, state) => const VoicePage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
                 path: AppRoutes.assistant,
                 name: 'assistant',
                 builder: (context, state) => const AssistantPage(),
@@ -55,6 +66,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.models,
+        name: 'models',
+        builder: (context, state) => const VoiceModelsPage(),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,

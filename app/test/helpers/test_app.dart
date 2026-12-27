@@ -10,6 +10,12 @@ import 'package:local_ai_notes/data/db/app_database.dart';
 import 'package:local_ai_notes/data/providers/notes_providers.dart';
 import 'package:local_ai_notes/data/repositories/drift_notes_repository.dart';
 import 'package:local_ai_notes/features/assistant/application/assistant_providers.dart';
+import 'package:local_ai_notes/features/voice/application/voice_providers.dart';
+import 'package:local_ai_notes/features/voice/data/voice_model_store.dart';
+import 'package:local_ai_notes/features/voice/domain/voice_recorder.dart';
+import 'package:local_ai_notes/features/voice/domain/voice_transcriber.dart';
+
+import 'voice_fakes.dart';
 
 /// Records dialer calls instead of touching a real phone app.
 class FakePhoneDialer implements PhoneDialer {
@@ -42,18 +48,19 @@ class TestHarness {
 TestHarness createTestHarness({
   DateTime Function()? clock,
   AppDatabase? database,
+  AppLogger? logger,
 }) {
   final db = database ?? AppDatabase.inMemory();
-  final logger = AppLogger(name: 'test', enabled: false);
+  final resolvedLogger = logger ?? AppLogger(name: 'test', enabled: false);
   final repository = DriftNotesRepository(
     database: db,
-    logger: logger,
+    logger: resolvedLogger,
     clock: clock,
   );
   final harness = TestHarness(
     database: db,
     repository: repository,
-    logger: logger,
+    logger: resolvedLogger,
   );
   addTearDown(() async {
     await db.close();
@@ -67,6 +74,9 @@ Future<TestHarness> pumpTestApp(
   FeatureFlags features = FeatureFlags.disabled,
   AppConfig? config,
   PhoneDialer? dialer,
+  VoiceRecorder? recorder,
+  VoiceTranscriber? transcriber,
+  VoiceModelStore? modelStore,
 }) async {
   final h = harness ?? createTestHarness();
   await tester.pumpWidget(
@@ -79,6 +89,15 @@ Future<TestHarness> pumpTestApp(
         appLoggerProvider.overrideWithValue(h.logger),
         notesRepositoryProvider.overrideWith((ref) async => h.repository),
         if (dialer != null) phoneDialerProvider.overrideWithValue(dialer),
+        voiceRecorderProvider.overrideWithValue(
+          recorder ?? FakeVoiceRecorder(),
+        ),
+        voiceTranscriberProvider.overrideWithValue(
+          transcriber ?? FakeVoiceTranscriber(),
+        ),
+        voiceModelStoreProvider.overrideWithValue(
+          modelStore ?? FakeVoiceModelStore(),
+        ),
       ],
       child: const LocalAiNotesApp(),
     ),
