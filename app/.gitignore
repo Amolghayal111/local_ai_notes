@@ -33,6 +33,10 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Build cache generated inside the vendored native plugin by Gradle/CMake.
+/third_party/whisper_cpp_flutter_plus/android/.cxx/
+/third_party/whisper_cpp_flutter_plus/android/build/
+
 # Symbolication related
 app.*.symbols
 

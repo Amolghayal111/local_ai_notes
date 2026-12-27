@@ -3,6 +3,7 @@ import 'package:local_ai_notes/core/config/feature_flags.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/test_app.dart';
+import 'helpers/voice_fakes.dart';
 
 void main() {
   testWidgets('notes home shows brand, offline status, and empty state', (
@@ -133,6 +134,47 @@ void main() {
     expect(find.text('A quiet place for your thoughts'), findsOneWidget);
   });
 
+  testWidgets('default feature flags show Voice and unlock the model manager', (
+    tester,
+  ) async {
+    final store = FakeVoiceModelStore();
+    await pumpTestApp(
+      tester,
+      features: const FeatureFlags(),
+      modelStore: store,
+    );
+
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(find.text('Voice'), findsOneWidget);
+
+    await tester.tap(find.text('Voice'));
+    await tester.pumpAndSettle();
+    expect(find.text('No speech model yet'), findsOneWidget);
+    expect(find.text('Voice input is off'), findsNothing);
+    expect(store.downloadRequests, isEmpty);
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    final voiceSwitch = tester.widget<SwitchListTile>(
+      find.byKey(const ValueKey('voice_input_switch')),
+    );
+    expect(voiceSwitch.value, isTrue);
+    expect(voiceSwitch.onChanged, isNotNull);
+
+    final modelsTile = find.byKey(const ValueKey('on_device_models_tile'));
+    await tester.scrollUntilVisible(
+      modelsTile,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Soon'), findsNothing);
+    await tester.tap(modelsTile);
+    await tester.pumpAndSettle();
+    expect(find.text('On-device models'), findsOneWidget);
+    expect(store.downloadRequests, isEmpty);
+  });
+
   testWidgets('feature flags unlock gated settings controls', (tester) async {
     await pumpTestApp(
       tester,
@@ -148,15 +190,14 @@ void main() {
     );
 
     final voiceSwitchFinder = find.byKey(const ValueKey('voice_input_switch'));
-    expect(
-      tester.widget<SwitchListTile>(voiceSwitchFinder).onChanged,
-      isNotNull,
-    );
+    final voiceSwitch = tester.widget<SwitchListTile>(voiceSwitchFinder);
+    expect(voiceSwitch.onChanged, isNotNull);
+    expect(voiceSwitch.value, isTrue);
 
     await tester.tap(voiceSwitchFinder);
     await tester.pumpAndSettle();
 
     final updated = tester.widget<SwitchListTile>(voiceSwitchFinder);
-    expect(updated.value, isTrue);
+    expect(updated.value, isFalse);
   });
 }

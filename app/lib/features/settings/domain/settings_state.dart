@@ -17,11 +17,13 @@ enum AiMode {
 /// In-memory settings state for Phase 0.
 ///
 /// Persistence (Drift / secure storage) is added when the feature that owns
-/// each setting is implemented.
+/// each setting is implemented. Voice input is on by default whenever
+/// `FEATURE_VOICE` is enabled; the microphone only records while the user
+/// holds the talk button.
 class SettingsState {
   const SettingsState({
     this.aiMode = AiMode.onDeviceOnly,
-    this.voiceEnabled = false,
+    this.voiceEnabled = true,
   });
 
   final AiMode aiMode;

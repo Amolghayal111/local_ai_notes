@@ -18,6 +18,16 @@ void main() {
   });
 
   group('AppConfig', () {
+    test('feature flags enable voice by default and keep later phases off', () {
+      const defaults = FeatureFlags();
+      expect(defaults.voice, isTrue);
+      expect(defaults.cloudAi, isFalse);
+      expect(defaults.sync, isFalse);
+      expect(defaults.localModel, isFalse);
+      expect(FeatureFlags.fromEnvironment(), defaults);
+      expect(FeatureFlags.disabled.voice, isFalse);
+    });
+
     test('preview config keeps every optional feature flag off', () {
       const config = AppConfig.preview;
       expect(config.environment, AppEnvironment.dev);
@@ -28,14 +38,17 @@ void main() {
       expect(config.isProduction, isFalse);
     });
 
-    test('fromEnvironment defaults to dev with every flag off', () {
-      final defaults = AppConfig.fromEnvironment();
-      expect(defaults.environment, AppEnvironment.dev);
-      expect(defaults.features, const FeatureFlags());
-      expect(defaults.features.cloudAi, isFalse);
-      expect(defaults.features.sync, isFalse);
-      expect(defaults.features.voice, isFalse);
-      expect(defaults.features.localModel, isFalse);
-    });
+    test(
+      'fromEnvironment defaults to dev with Voice on and later flags off',
+      () {
+        final defaults = AppConfig.fromEnvironment();
+        expect(defaults.environment, AppEnvironment.dev);
+        expect(defaults.features, const FeatureFlags());
+        expect(defaults.features.cloudAi, isFalse);
+        expect(defaults.features.sync, isFalse);
+        expect(defaults.features.voice, isTrue);
+        expect(defaults.features.localModel, isFalse);
+      },
+    );
   });
 }

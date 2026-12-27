@@ -7,8 +7,8 @@ import '../../../core/providers/app_providers.dart';
 /// Root shell with the primary destinations.
 ///
 /// Branch order is fixed: Notes (0), Voice (1), Assistant (2), Settings (3).
-/// The Voice destination and its branch are hidden unless `FEATURE_VOICE` is
-/// enabled, leaving the Phase 0-2 three-tab layout unchanged by default.
+/// The Voice destination and its branch are shown by default and are hidden
+/// only when a build disables `FEATURE_VOICE`, leaving the three-tab layout.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
 

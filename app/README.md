@@ -4,9 +4,9 @@ Offline-first, privacy-first notes for Android and iOS.
 
 **Status:** Phase 0 (foundation), Phase 1 (Local Notes MVP), and Phase 2
 (Local Assistant) are complete. Phase 3 (Voice MVP) is implemented behind
-`FEATURE_VOICE` (off by default); automated tests and emulator model-manager
-smoke checks pass, while on-device whisper.cpp transcription still needs a
-physical arm64 device. See [`../build.md`](../build.md) for the phase
+`FEATURE_VOICE` (on by default); automated tests, emulator model-manager smoke
+checks, and real on-device whisper.cpp transcription all pass. Spoken-audio
+accuracy still needs a physical device with a real mic. See [`../build.md`](../build.md) for the phase
 summaries, [`../local-ai-notes-roadmap.md`](../local-ai-notes-roadmap.md)
 for the roadmap, [`../docs/phase2-decisions.md`](../docs/phase2-decisions.md)
 for engine/tier/license research and the clean-room policy, and
@@ -60,14 +60,12 @@ voice decisions, model catalog, and pending verifications.
   - Notes-only; no audio is retained after a take. Friendly notices cover
     no model, permission denied, short takes, silence, mic errors, failed
     transcription, and a vanished/corrupt model file.
-- All optional AI/cloud/sync features remain off by default
-  (`FEATURE_LOCAL_MODEL`, `FEATURE_VOICE`, `FEATURE_CLOUD_AI`, `FEATURE_SYNC`
-  default `false`). No model files are bundled.
-- Not yet verified: real-device (arm64) transcription and the Dimensity 6300
-  / Hindi benchmark; iOS builds require macOS/Xcode. The x86_64 emulator has
-  no arm-only whisper native libs, so dictation there shows a friendly
-  "Couldn't start the speech model" notice, while the model manager UI and
-  real model download/checksum/delete work.
+- `FEATURE_VOICE` defaults to `true`; `FEATURE_LOCAL_MODEL`, `FEATURE_CLOUD_AI`,
+  and `FEATURE_SYNC` remain off by default. No model files are bundled.
+- Not yet verified: spoken-audio accuracy on a physical device (the emulator
+  mic is silent) and the Dimensity 6300 / Hindi benchmark; iOS builds require
+  macOS/Xcode. The x86_64 emulator now builds whisper native libs, so dictation,
+  download/checksum/delete, and save-as-note all work there.
 
 ## Quick start
 
@@ -143,7 +141,7 @@ Phase 3 voice MVP:
   `sqlite3_flutter_libs`; Drift uses `sqlite3` native assets.
 - AI/cloud/voice/sync features are behind `FeatureFlags` and must stay
   optional. `FEATURE_VOICE=true` is additionally gated by the in-memory
-  **Voice input** switch (off by default); every voice route/page renders a
+  **Voice input** switch (on by default); every voice route/page renders a
   gated message and the shell keeps its original 3-tab layout when the flag
   is off.
 - Phase 3 added `whisper_cpp_flutter_plus 0.5.1` (MIT; pulls `http 1.7.0`

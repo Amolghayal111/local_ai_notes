@@ -5,7 +5,7 @@
     {
       "id": "privacy",
       "question": "Is my data private?",
-      "answer": "Yes. Your notes, tags, and settings are stored only in this app's local storage on this device. The assistant in this build runs from built-in rules and a small offline guide — no account, no ads, no tracking, and nothing is uploaded.",
+      "answer": "Yes. Your notes, tags, and settings are stored only in this app's local storage on this device. The assistant in this build runs from built-in rules and a small offline guide — no account, no ads, no tracking, and nothing is uploaded. Voice dictation is processed on this device, and its audio is kept in memory only and discarded after transcription.",
       "keywords": ["privacy", "private", "data private", "my data", "data safe", "safe", "secure", "security", "tracking", "telemetry", "ads", "sell data", "personal data", "spying"],
       "tags": ["privacy"]
     },
@@ -19,7 +19,7 @@
     {
       "id": "offline",
       "question": "Does the app work offline?",
-      "answer": "Yes. Creating, editing, searching, organizing, and backing up notes all work with no internet connection. The assistant's commands and offline guide also work fully offline.",
+      "answer": "Yes. Creating, editing, searching, organizing, and backing up notes all work with no internet connection. The assistant's commands and offline guide also work fully offline. Once a speech model is downloaded, voice dictation works offline too.",
       "keywords": ["offline", "internet", "network", "connection", "wifi", "wi-fi", "without internet", "data connection", "airplane mode", "no internet"],
       "tags": ["offline"]
     },
@@ -82,21 +82,21 @@
     {
       "id": "assistant-local",
       "question": "Does the assistant send my notes anywhere?",
-      "answer": "No. In this build the assistant is a local rule parser plus a bundled FAQ guide. It does not call any AI model, service, or network, and nothing you type is logged or uploaded. Optional on-device models will be added later only with a download prompt.",
+      "answer": "No. In this build the assistant is a local rule parser plus a bundled FAQ guide. It does not call any AI model, service, or network, and nothing you type is logged or uploaded. Speech models for the Voice tab are downloaded only when you tap Download in Settings → On-device models.",
       "keywords": ["assistant internet", "assistant offline", "ai internet", "ai cloud", "does ai use internet", "send notes", "upload", "local ai", "ai model", "model download", "is ai used", "does the assistant use internet"],
       "tags": ["assistant", "privacy"]
     },
     {
       "id": "voice",
       "question": "Can I take voice notes?",
-      "answer": "Not yet. Voice dictation is planned for a later update and is designed to run on-device so audio never leaves your phone. Until then, you can type or use your keyboard's own voice typing.",
+      "answer": "Yes. Open the Voice tab, download a speech model once from Settings → On-device models, then hold the mic and speak. Dictation runs on this device with whisper.cpp, so your audio is never stored or uploaded, and once the model is downloaded you can dictate offline. Tiny and Base English cover English; Small Multilingual adds Hindi and other languages.",
       "keywords": ["voice", "dictate", "dictation", "microphone", "mic", "speech", "record", "transcribe", "transcription", "voice notes", "speech to text", "asr"],
       "tags": ["voice"]
     },
     {
       "id": "languages",
       "question": "Which languages are supported?",
-      "answer": "The app interface is in English for now. Notes can contain any language your keyboard supports. Hindi and other Indic languages are planned for later voice and assistant updates.",
+      "answer": "The app interface is in English for now. Notes can contain any language your keyboard supports. For voice notes, Tiny and Base English transcribe English, and the Small Multilingual model covers Hindi and other languages. More interface languages are planned for later updates.",
       "keywords": ["language", "languages", "hindi", "english", "indic", "translate", "multilingual", "regional language"],
       "tags": ["languages"]
     },

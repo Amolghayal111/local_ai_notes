@@ -255,7 +255,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ? 'Push-to-talk dictation. Audio stays on this device.'
                           : 'Coming later. Audio will stay on this device.',
                     ),
-                    value: settings.voiceEnabled,
+                    value: voiceAvailable && settings.voiceEnabled,
                     onChanged: voiceAvailable
                         ? controller.setVoiceEnabled
                         : null,

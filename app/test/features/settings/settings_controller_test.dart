@@ -21,7 +21,12 @@ void main() {
       container.read(settingsControllerProvider).aiMode,
       AiMode.onDeviceOnly,
     );
+    expect(container.read(settingsControllerProvider).voiceEnabled, isTrue);
+
+    container.read(settingsControllerProvider.notifier).setVoiceEnabled(false);
     expect(container.read(settingsControllerProvider).voiceEnabled, isFalse);
+    expect(records.last.event, 'settings.voice_changed');
+    expect(records.last.data['mode'], 'off');
 
     container.read(settingsControllerProvider.notifier).setVoiceEnabled(true);
     expect(container.read(settingsControllerProvider).voiceEnabled, isTrue);

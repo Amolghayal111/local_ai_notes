@@ -23,9 +23,11 @@ enum AppEnvironment {
 /// Build-time app configuration.
 ///
 /// Override with:
-/// `flutter run --dart-define=APP_ENV=dev --dart-define=FEATURE_VOICE=true`
-/// and optionally `--dart-define=HELP_PHONE_NUMBER=+91...` to enable the
-/// assistant's confirmed "call help" dial action.
+/// `flutter run --dart-define=APP_ENV=dev --dart-define=FEATURE_VOICE=false`
+/// to disable the on-by-default Voice features for a build (or
+/// `FEATURE_VOICE=true` to be explicit), and optionally
+/// `--dart-define=HELP_PHONE_NUMBER=+91...` to enable the assistant's
+/// confirmed "call help" dial action.
 class AppConfig {
   const AppConfig({
     required this.environment,

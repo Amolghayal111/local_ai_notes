@@ -159,9 +159,6 @@ void main() {
       expect(find.byType(SettingsPage), findsOneWidget);
 
       await _openVoiceTab(tester);
-      expect(find.text('Voice input is off'), findsOneWidget);
-      await _enableVoice(tester);
-
       expect(find.text('No speech model yet'), findsOneWidget);
       final choose = find.byKey(const ValueKey('voice_choose_model_button'));
       await _scrollVoiceTo(tester, choose);
@@ -170,6 +167,34 @@ void main() {
       expect(find.byType(VoiceModelsPage), findsOneWidget);
     },
   );
+
+  testWidgets('voice input starts on and can be switched off and back on', (
+    tester,
+  ) async {
+    final store = FakeVoiceModelStore();
+    await pumpTestApp(tester, features: _voiceOn, modelStore: store);
+
+    await _openVoiceTab(tester);
+    expect(find.text('No speech model yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('voice_enable_button')), findsNothing);
+
+    // Turn Voice input off in Settings.
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    final voiceSwitch = find.byKey(const ValueKey('voice_input_switch'));
+    expect(tester.widget<SwitchListTile>(voiceSwitch).value, isTrue);
+    await tester.tap(voiceSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(voiceSwitch).value, isFalse);
+
+    // The Voice tab explains the switch is off and can turn it back on.
+    await _openVoiceTab(tester);
+    expect(find.text('Voice input is off'), findsOneWidget);
+    expect(find.text('No speech model yet'), findsNothing);
+    await _enableVoice(tester);
+    expect(find.text('No speech model yet'), findsOneWidget);
+    expect(store.downloadRequests, isEmpty);
+  });
 
   testWidgets(
     'model download shows progress, recovers from a checksum failure, and deletes after confirmation',
@@ -278,8 +303,6 @@ void main() {
     );
 
     await _openVoiceTab(tester);
-    expect(find.text('Voice input is off'), findsOneWidget);
-    await _enableVoice(tester);
 
     expect(find.text('Speech model ready'), findsOneWidget);
     expect(find.textContaining('Tiny English'), findsOneWidget);
@@ -385,7 +408,6 @@ void main() {
         modelStore: store,
       );
       await _openVoiceTab(tester);
-      await _enableVoice(tester);
       final ptt = find.byKey(const ValueKey('voice_ptt_button'));
 
       // 1. Microphone permission is denied.
@@ -437,6 +459,45 @@ void main() {
     },
   );
 
+  testWidgets('tap-to-toggle capture uses distinct keys for start and stop', (
+    tester,
+  ) async {
+    final recorder = FakeVoiceRecorder();
+    final transcriber = FakeVoiceTranscriber();
+    final store = FakeVoiceModelStore(installed: ['tiny-en']);
+    await pumpTestApp(
+      tester,
+      features: _voiceOn,
+      recorder: recorder,
+      transcriber: transcriber,
+      modelStore: store,
+    );
+    await _openVoiceTab(tester);
+
+    final start = find.byKey(const ValueKey('voice_start_tap_button'));
+    final stop = find.byKey(const ValueKey('voice_stop_tap_button'));
+    await _scrollVoiceTo(tester, start);
+
+    // The two capture buttons must never share a key: a duplicate would make
+    // `find` ambiguous and hide which control the user actually pressed.
+    expect(start, findsOneWidget);
+    expect(stop, findsNothing);
+
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    expect(recorder.isRecording, isTrue);
+    expect(find.byKey(const ValueKey('voice_start_tap_button')), findsNothing);
+    expect(stop, findsOneWidget);
+
+    recorder.emitSeconds(1);
+    await tester.pump();
+    await tester.tap(stop);
+    await tester.pumpAndSettle();
+    expect(recorder.isRecording, isFalse);
+    expect(transcriber.transcribeCalls, 1);
+    expect(find.byKey(const ValueKey('voice_review_card')), findsOneWidget);
+  });
+
   testWidgets(
     'a vanished model file shows a notice that opens the model manager',
     (tester) async {
@@ -451,7 +512,6 @@ void main() {
         modelStore: store,
       );
       await _openVoiceTab(tester);
-      await _enableVoice(tester);
       expect(find.text('Speech model ready'), findsOneWidget);
 
       // The model file disappears between takes.
@@ -497,7 +557,6 @@ void main() {
         modelStore: store,
       );
       await _openVoiceTab(tester);
-      await _enableVoice(tester);
 
       final gesture = await _holdMic(tester, recorder);
       recorder.emitSeconds(1);
@@ -548,7 +607,6 @@ void main() {
       modelStore: store,
     );
     await _openVoiceTab(tester);
-    await _enableVoice(tester);
     expect(find.textContaining('Tiny English'), findsWidgets);
     final chip = find.byKey(const ValueKey('voice_model_chip_small-multi'));
     await _scrollVoiceTo(tester, chip);

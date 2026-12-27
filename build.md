@@ -7,7 +7,7 @@
 - **Roadmap copies:** `AI_Notes1\local-ai-notes-roadmap.md` and `F:\Opencode_Project1\local-ai-notes-roadmap.md` (Phase 0–3 checked; Phase 3 marked implemented with real-device ASR verification pending; original in `C:\Users\Lenovo\.opencode\plan\` untouched)
 - **Git repository:** `F:\Opencode_Project1\AI_Notes1` (branch `main`, remote `origin` = `https://github.com/Amolghayal111/local_ai_notes.git` — **private** repo under `Amolghayal111`). This file is the checkpoint.
 - **Commit policy:** after every successful build + test cycle (`dart format`, `flutter analyze`, `flutter test`, and APK build/smoke when applicable), update this `build.md` and commit + push to `origin/main`.
-- **Locked defaults:** offline-first, local-only MVP, no login, English-first, push-to-talk voice later, on-demand models; `FEATURE_CLOUD_AI`, `FEATURE_SYNC`, `FEATURE_VOICE`, `FEATURE_LOCAL_MODEL` all default `false`.
+- **Locked defaults:** offline-first, local-only MVP, no login, English-first, push-to-talk voice, on-demand models. `FEATURE_VOICE` now defaults to `true` (owner decision); `FEATURE_CLOUD_AI`, `FEATURE_SYNC`, and `FEATURE_LOCAL_MODEL` still default `false`. The in-memory **Voice input** switch is on by default when the flag is enabled; capture only happens while the user holds/taps the talk control.
 
 ---
 
@@ -206,7 +206,7 @@
 
 ## Phase 3 — Voice MVP (Implemented; real-device ASR verification pending)
 
-**Goal:** push-to-talk dictation on device, editable transcript, save as note, and a lazy model download manager (size/checksum/progress/delete). Exit: dictate → transcript → edit → save works offline; no audio stored or sent. `FEATURE_VOICE` stays `false` by default; every Phase 3 UI/route is gated by it.
+**Goal:** push-to-talk dictation on device, editable transcript, save as note, and a lazy model download manager (size/checksum/progress/delete). Exit: dictate → transcript → edit → save works offline; no audio stored or sent. `FEATURE_VOICE` defaults to `true`; every Phase 3 UI/route is still gated by it.
 
 ### Delivered
 - **ASR runtime:** `whisper_cpp_flutter_plus 0.5.1` (MIT, pinned) wraps whisper.cpp v1.9.2 + ggml + parakeet core (MIT) behind `VoiceTranscriber`; native libs (`libwhisper.so`, `libwhisper_flutter.so`, `libggml*.so`, `libparakeet.so`) build for Android `arm64-v8a` and `armeabi-v7a` only. `WhisperCppTranscriber` loads/unloads the engine, runs transcription with `language: en` or `auto` in `WhisperPerformanceMode.responsive`, forwards progress, and supports in-flight `cancel()`.
@@ -278,13 +278,15 @@
 | Emulator smoke — shell/gating | `Medium_Phone` (1080×2400, x86_64), flag-on debug APK | 4 tabs (Notes / Voice / Assistant / Settings); Voice tab shows privacy banner + "Voice input is off" + "Turn on voice input"; enabling shows "No speech model yet"; existing Phase 2 notes still listed |
 | Emulator smoke — model manager UI | Settings tile / "Choose a model" → `/settings/models` | Three model cards render full metadata (size/bytes, language, MIT, ggerganov/whisper.cpp, full SHA-256, Not downloaded) |
 | Emulator smoke — real model download | Tap Download on Tiny English | Real HF download completed (~70 s); `.part` grew to 24.7 MB then finalized as `files/whisper_models/ggml-tiny.en.bin` of exactly 77,704,715 bytes (no `.part` left); UI → Installed; Voice page → "Speech model ready · Tiny English · 74.1 MB · English only" |
-| Emulator smoke — dictation attempt | Granted `RECORD_AUDIO` via adb; Start recording → 2 s → Stop & transcribe | Recording UI with timer; "Transcribing on this device… / Starting the speech model…" then graceful notice "Couldn't start the speech model on this device…" (expected: no x86_64 whisper libs); app alive, no crash, no logcat errors |
+| Emulator smoke — dictation attempt (initial, arm-only libs) | Granted `RECORD_AUDIO` via adb; Start recording → 2 s → Stop & transcribe | Recording UI with timer; "Transcribing on this device… / Starting the speech model…" then graceful notice "Couldn't start the speech model on this device…" (expected: no x86_64 whisper libs); app alive, no crash, no logcat errors |
+| Emulator smoke — dictation attempt (x86_64 libs vendored) | Same flow after adding `x86_64` to the plugin's `abiFilters` and rebuilding | **Real on-device transcription succeeded.** Review card rendered with a transcript; "Saved to Notes" snackbar; note appeared in the Notes tab. Emulator mic is silent, so the transcript is placeholder text — accuracy still unverified |
+| Emulator smoke — no-audio-files audit | `run-as` find for `*.wav`/`*.pcm`/`*.mp3`/`*.m4a` under app data | **No audio files anywhere**; only `local_ai_notes.sqlite`, `profileInstalled`, and `whisper_models/ggml-tiny.en.bin`; cache dir empty |
 | Emulator smoke — delete | Manage → Delete → confirm dialog → Delete | Confirmation dialog shown; model file removed (directory empty); UI → Not downloaded; Voice page → "No speech model yet" |
 | Logs | `adb logcat` filtered for `E/flutter`, `FATAL EXCEPTION`, `Unhandled Exception`, `UnsatisfiedLinkError` | No matches |
 | Default artifact restored | `flutter build apk --debug` after smoke | Success; final APK matches locked default flags (`FEATURE_VOICE=false`) |
 
 - Artifacts in `AI_Notes1/artifacts/`: `phase3_home.png`, `phase3_voice_off.png`, `phase3_models.png`, `phase3_models_downloading.png`, `phase3_models_installed.png`, `phase3_voice_ready.png`, `phase3_recording.png`, `phase3_transcribing_emu.png`.
-- **Not verified yet:** real speech-to-text on a physical arm64 Android device (the x86_64 emulator cannot load the arm-only whisper libs), offline airplane-mode end-to-end run, no-audio-files audit on device, the three-point Dimensity 6300 / 6 GB benchmark including Hindi WER, and iOS build/run (no macOS/Xcode).
+- **Not verified yet:** real speech accuracy against spoken audio (the emulator mic is silent, so transcription ran but produced placeholder text), offline airplane-mode end-to-end run, the three-point Dimensity 6300 / 6 GB benchmark including Hindi WER, and iOS build/run (no macOS/Xcode). The no-audio-files audit **is** now verified on device.
 - Test-infra gotcha for future phases: under `testWidgets` fake-async, `StreamSubscription.cancel()`'s returned future can stall until `runAsync`; voice controllers therefore detach subscriptions without awaiting teardown (callbacks are already disabled by `_stopRequested`/`_disposed`/generation checks), and `FakeVoiceRecorder.stop()` closes its controller. Widget tests flush fake futures with `pump`/`pumpAndSettle` rather than relying on awaited stream teardown.
 
 ### Notes, limits, and Phase 4 handoff
@@ -294,7 +296,8 @@
 - Model catalog facts live only in `lib/features/voice/domain/voice_model.dart`; if the upstream commit/sizes/hashes change, update the catalog, the notices table, and the UI copy together. The model manager UI intentionally shows the full SHA-256 and license/source.
 - `WhisperModelStore.installedModelIds` compares exact file length for a fast UI scan; real SHA-256 is enforced on download and at first load per session. A corrupted equal-size file is detected at first load, deleted, and reported as `modelDamaged` with a re-download path (tested with fakes).
 - `voiceEnabled` remains in memory only (resets to off on app restart) like Phase 0–2 settings; model files persist in app storage until deleted or app data is cleared. `Delete all local data` in Settings does **not** currently delete downloaded models (Phase 3 scope: delete via model manager) — consider folding model cleanup into full-data deletion in a later phase; flag for owner.
-- Plugin caveat: `whisper_cpp_flutter_plus` bundles unused parakeet/VAD native code and ships no x86_64 libs; ABI filtering is arm-only. An emulator without arm translation cannot transcribe and shows `modelUnavailable` gracefully.
+- **Vendored plugin:** `whisper_cpp_flutter_plus 0.5.1` is now a local copy at `app/third_party/whisper_cpp_flutter_plus/` (pub cache copy is byte-identical except one line). The only change is `abiFilters 'arm64-v8a', 'armeabi-v7a'` → `'arm64-v8a', 'armeabi-v7a', 'x86_64'`, which makes the x86_64 emulator able to build and run whisper.cpp. The vendored tree is ~197 MB / 1629 files (includes iOS native sources); `.cxx/` and `android/build/` are gitignored. Revisit when upstream ships x86_64 libs so this fork can be dropped.
+- Plugin caveat: `whisper_cpp_flutter_plus` bundles unused parakeet/VAD native code. With the vendored fork, all three ABIs build; without it, an emulator lacking arm translation cannot transcribe and shows `modelUnavailable` gracefully.
 - Keep `package:material_ui/material_ui.dart`, no `sqlite3_flutter_libs`, plain `dart run build_runner build`; no GPL/AGPL/LGPL/CC-NC code or models; keep `AppLogger` whitelist-only (no audio/transcripts/note content/IDs).
 
 ---

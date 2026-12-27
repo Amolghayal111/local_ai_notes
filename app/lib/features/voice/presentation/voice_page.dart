@@ -16,7 +16,8 @@ import '../application/voice_session_controller.dart';
 import '../application/voice_session_state.dart';
 
 /// Voice MVP: hold-to-talk dictation, transcript editing, and saving the
-/// result as a local note. Gated by `FEATURE_VOICE` and the Voice input switch.
+/// result as a local note. Shown when `FEATURE_VOICE` is enabled (default)
+/// and capture also follows the in-memory Voice input switch (default on).
 class VoicePage extends ConsumerStatefulWidget {
   const VoicePage({super.key});
 
@@ -546,7 +547,7 @@ class _VoicePageState extends ConsumerState<VoicePage>
             ] else ...[
               Center(
                 child: TextButton.icon(
-                  key: const ValueKey('voice_toggle_record_button'),
+                  key: const ValueKey('voice_start_tap_button'),
                   onPressed: hasInstalledModel
                       ? () => unawaited(controller.startRecording())
                       : () => context.push(AppRoutes.models),
@@ -567,7 +568,7 @@ class _VoicePageState extends ConsumerState<VoicePage>
               const SizedBox(height: 8),
               Center(
                 child: TextButton.icon(
-                  key: const ValueKey('voice_toggle_record_button'),
+                  key: const ValueKey('voice_stop_tap_button'),
                   onPressed: () => unawaited(controller.stopRecording()),
                   icon: const Icon(Icons.stop_rounded),
                   label: const Text('Stop & transcribe'),
