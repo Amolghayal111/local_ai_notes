@@ -261,6 +261,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         : null,
                   ),
                   const Divider(),
+                  SwitchListTile(
+                    key: const ValueKey('voice_cleanup_switch'),
+                    secondary: const Icon(Icons.auto_fix_high_outlined),
+                    title: const Text('Clean up dictation text'),
+                    subtitle: Text(
+                      voiceAvailable
+                          ? 'Optional: remove filler words (um/uh), fix '
+                                'capitalization and end punctuation.'
+                          : 'Coming later. Transcripts stay on this device.',
+                    ),
+                    value: voiceAvailable && settings.voiceCleanupEnabled,
+                    onChanged: voiceAvailable
+                        ? controller.setVoiceCleanupEnabled
+                        : null,
+                  ),
+                  const Divider(),
                   ListTile(
                     key: const ValueKey('ai_mode_tile'),
                     leading: const Icon(Icons.memory_outlined),

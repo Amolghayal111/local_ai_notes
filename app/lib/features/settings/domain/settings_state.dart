@@ -24,15 +24,25 @@ class SettingsState {
   const SettingsState({
     this.aiMode = AiMode.onDeviceOnly,
     this.voiceEnabled = true,
+    this.voiceCleanupEnabled = true,
   });
 
   final AiMode aiMode;
   final bool voiceEnabled;
 
-  SettingsState copyWith({AiMode? aiMode, bool? voiceEnabled}) {
+  /// Applies the optional dictation cleanup (filler removal, capitalization,
+  /// end punctuation) to transcripts before review. On by default.
+  final bool voiceCleanupEnabled;
+
+  SettingsState copyWith({
+    AiMode? aiMode,
+    bool? voiceEnabled,
+    bool? voiceCleanupEnabled,
+  }) {
     return SettingsState(
       aiMode: aiMode ?? this.aiMode,
       voiceEnabled: voiceEnabled ?? this.voiceEnabled,
+      voiceCleanupEnabled: voiceCleanupEnabled ?? this.voiceCleanupEnabled,
     );
   }
 }

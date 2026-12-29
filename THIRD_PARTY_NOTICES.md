@@ -117,7 +117,13 @@ items) and must be re-verified before adoption:
 
 - llama.cpp (MIT), ONNX Runtime (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx
   (Apache-2.0) — candidate runtimes, not linked. whisper.cpp and ggml are
-  linked only through `whisper_cpp_flutter_plus` in Phase 3.
+  linked only through `whisper_cpp_flutter_plus` in Phase 3. Re-evaluated
+  2026-12-29 for a Phravia-style multi-engine catalog (Moonshine MIT
+  English-only sherpa exports; Parakeet TDT 0.6B CC-BY-4.0, no Hindi in
+  v2/v3; IndicConformer MIT originals + unverified community sherpa CTC
+  exports) — integration gated on multi-file bundle support and a device
+  benchmark; see `docs/phase3-decisions.md` §10. Phravia itself is a
+  closed-source reference app: strategy/ideas only, no code or assets.
 - `llamadart` (MIT), `llama_cpp_dart` (MIT), `flutter_gemma` (MIT),
   `onnxruntime` (MIT), `flutter_onnxruntime` (MIT) — candidate Flutter
   packages, not added.

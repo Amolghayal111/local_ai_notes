@@ -528,3 +528,67 @@ post-Phase-3 update for the artifact list):
   while the user's Downloads original is untouched. Still unverified
   (unchanged): real-speech accuracy, airplane-mode end-to-end, the
   Dimensity/Hindi benchmark, and iOS — all need physical hardware.
+
+## 10. Phravia-style strategy: multi-engine catalog + optional cleanup (2026-12-29)
+
+**Reference app:** Phravia — Voice Dictation (`com.omkar.voiceflow`,
+Omkar Vahile, closed-source Play Store app; listing checked via its
+APKPure mirror 2026-12-29, v1.7.1). Its published strategy: an offline
+model catalog spanning Whisper, IndicConformer, Moonshine, Parakeet
+and Sherpa-ONNX families, optional local text cleanup/punctuation,
+auto language detection across 91 languages, plus BYO-cloud keys,
+keyboard/accessibility insertion, and Wear OS dictation.
+
+**Clean-room position:** Phravia is closed-source, so per
+`docs/phase2-decisions.md` §3.2 we adopt **ideas/strategy only** — no
+code, assets, copy, or UI replication. That is compatible with using
+the same underlying open engines/models under their own licenses.
+
+### 10.1 Implemented now: optional cleanup + punctuation
+
+- New in-memory Settings toggle **Clean up dictation text**
+  (`voiceCleanupEnabled`, default on, key `voice_cleanup_switch`;
+  change logged as `settings.voice_cleanup_changed` with mode only).
+- The always-on basic stage (`cleanTranscript`: trim, drop whisper
+  edge markers, collapse whitespace) is unchanged. When the toggle is
+  on, `VoiceSessionController.polishTranscript` additionally: removes
+  standalone filler words (um/uh/umm/uhh/uhm/erm), capitalizes
+  standalone "i", removes spaces before punctuation, capitalizes
+  sentence starts, and appends a final period when text ends on a
+  letter/digit (Devanagari and other scripts are only affected by the
+  final period). Rule-based, offline, no model download.
+- Verified: unit tests for polish + cleanup-off path, widget test for
+  the toggle, and an emulator check (toggle renders under Voice input,
+  switches off/on; screenshot `artifacts/phase3_cleanup_toggle.png`).
+
+### 10.2 Multi-engine families — evaluated, integration gated
+
+| Family | Runtime / format | License (checked 2026-12-29) | Hindi? | Notes for this app |
+|---|---|---|---|---|
+| Whisper | whisper.cpp GGML (current) | MIT | Only via `small-multi` | Shipped; single-file catalog works today. |
+| Sherpa-ONNX | `sherpa_onnx` 2.0.4 pub package, ONNX Runtime; Android arm64/arm32/x86/x86_64 + iOS; also has a punctuation API | Apache-2.0 | Depends on model | Candidate runtime for the families below; **not linked yet** (see gate). |
+| Moonshine | sherpa-onnx int8 ONNX bundles (encode/decode/preprocess + tokens) | MIT upstream (Useful Sensors); sherpa exports carry a LICENSE file | **No** — tiny/base English (newer exports add ar/es/ja/zh) | Small/fast English option; multi-file bundle. |
+| Parakeet TDT 0.6B | sherpa-onnx int8 ONNX | CC-BY-4.0 (`nvidia/parakeet-tdt-0.6b-v2/v3`) | **No** — v2 English-only, v3 = 25 European languages | 0.6B params is heavy for the 4–6 GB tier; needs benchmark. |
+| IndicConformer | NeMo (AI4Bharat, per-language, MIT) / ONNX exports | MIT originals; community sherpa CTC int8 exports tagged Apache-2.0 | **Yes** — per-language Hindi models exist | Most promising Hindi adder, but the sherpa ONNX exports are unverified third-party conversions (CTC, no punctuation/case in raw output — the §10.1 polish stage matters here); needs own Hindi WER check before pinning any bundle. AI4Bharat's 600M multilingual ONNX is likely too heavy for the baseline tier. |
+
+**Gate before linking sherpa-onnx:** (1) generalize the catalog/store
+from single `.bin` files to multi-file ONNX bundles (per-file
+size/SHA-256, import-from-storage for bundles, engine badges in the
+model manager + info dialog); (2) add a `SherpaTranscriber` behind the
+existing `VoiceTranscriber` interface (no UI/controller changes
+expected); (3) check APK size/native-lib impact per ABI; (4) run the
+§6 Dimensity 6300 / 6 GB benchmark including Hindi WER (IndicConformer
+vs `small-multi`) and memory/latency for Parakeet before offering
+those tiers. Until then the shipped catalog stays Whisper-only.
+
+### 10.3 Explicitly not adopted from Phravia
+
+- **Keyboard / accessibility-service text insertion and Wear OS** —
+  Phravia is an insert-anywhere dictation keyboard; this app is
+  notes-first (dictate → review → save as note). Different product
+  surface, separate store-policy review; out of roadmap scope.
+- **Bring-your-own API keys / direct cloud providers** — the roadmap
+  locks cloud AI behind our own gateway (Phase 5, opt-in, redacted),
+  never direct provider calls from the app.
+- **"91 languages" parity claim** — only languages verified for a
+  pinned catalog model may be claimed in-app.

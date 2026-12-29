@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/app_providers.dart';
+import '../../settings/application/settings_controller.dart';
 import '../domain/voice_model.dart';
 import '../domain/voice_recorder.dart';
 import 'voice_providers.dart';
@@ -371,7 +372,11 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
       if (_disposed || generation != _transcriptionGeneration) {
         return;
       }
-      final cleaned = cleanTranscript(text);
+      final basic = cleanTranscript(text);
+      final cleanupOn = ref
+          .read(settingsControllerProvider)
+          .voiceCleanupEnabled;
+      final cleaned = cleanupOn ? polishTranscript(basic) : basic;
       if (cleaned.isEmpty) {
         state = VoiceSessionState(
           transcriptRevision: _transcriptRevision,
@@ -498,6 +503,88 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
         // The take already ended; teardown errors need no recovery.
       }),
     );
+  }
+
+  /// Filler words removed by [polishTranscript] (compared lowercase, with
+  /// surrounding punctuation ignored).
+  static const Set<String> _fillerWords = {
+    'um',
+    'umm',
+    'uh',
+    'uhh',
+    'uhm',
+    'erm',
+  };
+
+  static const String _edgePunctuation = '.,;:!?"\'()[]{}';
+
+  /// Optional cleanup applied to an already-[cleanTranscript]ed transcript
+  /// when the "Clean up dictation text" setting is on: removes standalone
+  /// filler words (um/uh/…), fixes standalone "i", removes spaces before
+  /// punctuation, capitalizes sentence starts, and adds a final period when
+  /// the text ends on a letter or digit. Rule-based and offline; it never
+  /// rewrites words, numbers, or non-Latin scripts beyond the final period.
+  static String polishTranscript(String cleaned) {
+    if (cleaned.isEmpty) {
+      return '';
+    }
+    final kept = <String>[];
+    for (final token in cleaned.split(' ')) {
+      if (token.isEmpty) {
+        continue;
+      }
+      final core = _stripEdgePunctuation(token).toLowerCase();
+      if (_fillerWords.contains(core)) {
+        continue;
+      }
+      kept.add(core == 'i' ? token.replaceFirst('i', 'I') : token);
+    }
+    var result = kept.join(' ');
+    if (result.isEmpty) {
+      return '';
+    }
+    result = result.replaceAllMapped(
+      RegExp(r'\s+([,.!?;:])'),
+      (match) => match[1]!,
+    );
+    result = _capitalizeSentenceStarts(result);
+    final lastChar = String.fromCharCode(result.runes.last);
+    if (RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(lastChar)) {
+      result = '$result.';
+    }
+    return result;
+  }
+
+  static String _stripEdgePunctuation(String token) {
+    var start = 0;
+    var end = token.length;
+    while (start < end && _edgePunctuation.contains(token[start])) {
+      start++;
+    }
+    while (end > start && _edgePunctuation.contains(token[end - 1])) {
+      end--;
+    }
+    return token.substring(start, end);
+  }
+
+  static String _capitalizeSentenceStarts(String text) {
+    final buffer = StringBuffer();
+    var capitalizeNext = true;
+    for (final rune in text.runes) {
+      final char = String.fromCharCode(rune);
+      if (capitalizeNext && RegExp(r'\p{L}', unicode: true).hasMatch(char)) {
+        buffer.write(char.toUpperCase());
+        capitalizeNext = false;
+      } else {
+        buffer.write(char);
+        if (char == '.' || char == '!' || char == '?') {
+          capitalizeNext = true;
+        } else if (RegExp(r'\p{L}|\p{N}', unicode: true).hasMatch(char)) {
+          capitalizeNext = false;
+        }
+      }
+    }
+    return buffer.toString();
   }
 
   /// Trims transcript whitespace, drops whisper's edge silent-audio markers,

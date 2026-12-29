@@ -18,6 +18,16 @@ class SettingsController extends Notifier<SettingsState> {
     });
   }
 
+  void setVoiceCleanupEnabled(bool enabled) {
+    if (state.voiceCleanupEnabled == enabled) {
+      return;
+    }
+    state = state.copyWith(voiceCleanupEnabled: enabled);
+    ref.read(appLoggerProvider).info('settings.voice_cleanup_changed', {
+      'mode': enabled ? 'on' : 'off',
+    });
+  }
+
   void setAiMode(AiMode mode) {
     if (state.aiMode == mode) {
       return;

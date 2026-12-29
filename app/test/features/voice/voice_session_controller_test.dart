@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_ai_notes/core/logging/app_logger.dart';
 import 'package:local_ai_notes/core/providers/app_providers.dart';
+import 'package:local_ai_notes/features/settings/application/settings_controller.dart';
 import 'package:local_ai_notes/features/voice/application/voice_models_controller.dart';
 import 'package:local_ai_notes/features/voice/application/voice_models_state.dart';
 import 'package:local_ai_notes/features/voice/application/voice_providers.dart';
@@ -149,6 +150,39 @@ void main() {
     });
   });
 
+  group('VoiceSessionController.polishTranscript', () {
+    test('removes filler words and capitalizes the start', () {
+      expect(
+        VoiceSessionController.polishTranscript('um hello uh world'),
+        'Hello world.',
+      );
+      expect(
+        VoiceSessionController.polishTranscript('well, um, i think so'),
+        'Well, I think so.',
+      );
+    });
+
+    test('capitalizes after sentence punctuation and fixes spacing', () {
+      expect(
+        VoiceSessionController.polishTranscript('hello. world , again'),
+        'Hello. World, again.',
+      );
+    });
+
+    test('keeps finished text and non-Latin scripts intact', () {
+      expect(
+        VoiceSessionController.polishTranscript('Hello world.'),
+        'Hello world.',
+      );
+      expect(
+        VoiceSessionController.polishTranscript('नमस्ते दोस्त'),
+        'नमस्ते दोस्त.',
+      );
+      expect(VoiceSessionController.polishTranscript(''), '');
+      expect(VoiceSessionController.polishTranscript('um uh'), '');
+    });
+  });
+
   group('VoiceSessionController', () {
     test('blocks capture when no model is installed', () async {
       final rig = _SessionRig(installed: const []);
@@ -255,7 +289,8 @@ void main() {
         await rig.record([0.5, 0.75]);
 
         expect(rig.state.phase, VoicePhase.review);
-        expect(rig.state.transcript, 'call the clinic tomorrow');
+        // Basic cleanup plus the default-on polish (capital + period).
+        expect(rig.state.transcript, 'Call the clinic tomorrow.');
         expect(rig.state.durationMs, 1250);
         expect(rig.state.progress, 100);
         expect(rig.state.notice, isNull);
@@ -394,8 +429,24 @@ void main() {
       await rig.record([0.5]);
 
       expect(rig.state.phase, VoicePhase.review);
-      expect(rig.state.transcript, 'fresh transcript');
+      expect(rig.state.transcript, 'Fresh transcript.');
       expect(rig.transcriber.loadCalls, 1);
+    });
+
+    test('skips polish when text cleanup is turned off', () async {
+      final rig = _SessionRig();
+      addTearDown(rig.dispose);
+      await rig.boot();
+      rig.container
+          .read(settingsControllerProvider.notifier)
+          .setVoiceCleanupEnabled(false);
+      rig.transcriber.transcript = 'um call the clinic';
+
+      await rig.record([0.5]);
+
+      expect(rig.state.phase, VoicePhase.review);
+      // Basic cleanup only: filler kept, no capitalization or period.
+      expect(rig.state.transcript, 'um call the clinic');
     });
 
     test('cancel during recording discards buffered audio', () async {

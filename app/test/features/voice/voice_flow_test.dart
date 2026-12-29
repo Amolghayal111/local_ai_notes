@@ -188,6 +188,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(voiceSwitch).value, isFalse);
 
+    // Text cleanup starts on and can be switched off and back on.
+    final cleanupSwitch = find.byKey(const ValueKey('voice_cleanup_switch'));
+    await _scrollSettingsTo(tester, cleanupSwitch);
+    expect(tester.widget<SwitchListTile>(cleanupSwitch).value, isTrue);
+    await tester.tap(cleanupSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(cleanupSwitch).value, isFalse);
+    await tester.tap(cleanupSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(cleanupSwitch).value, isTrue);
+
     // The Voice tab explains the switch is off and can turn it back on.
     await _openVoiceTab(tester);
     expect(find.text('Voice input is off'), findsOneWidget);
@@ -333,13 +344,15 @@ void main() {
       const ValueKey('voice_transcript_field'),
     );
     final titleField = find.byKey(const ValueKey('voice_title_field'));
+    // Default cleanup polish capitalizes and adds the final period; the
+    // suggested title keeps the capitalization but drops the period.
     expect(
       tester.widget<TextField>(transcriptField).controller!.text,
-      'call the clinic tomorrow at noon',
+      'Call the clinic tomorrow at noon.',
     );
     expect(
       tester.widget<TextField>(titleField).controller!.text,
-      'call the clinic tomorrow at noon',
+      'Call the clinic tomorrow at noon',
     );
     expect(transcriber.lastSamples!.length, 24000);
     expect(transcriber.loadedPath, '/fake/whisper_models/ggml-tiny.en.bin');
@@ -633,9 +646,10 @@ void main() {
       const ValueKey('voice_transcript_field'),
     );
     await _scrollVoiceTo(tester, transcriptField);
+    // Polish only appends the final period; Devanagari text is untouched.
     expect(
       tester.widget<TextField>(transcriptField).controller!.text,
-      'नमस्ते दोस्त',
+      'नमस्ते दोस्त.',
     );
   });
 

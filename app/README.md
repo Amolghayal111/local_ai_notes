@@ -48,6 +48,11 @@ voice decisions, model catalog, and pending verifications.
   - Editable review card (suggested title + transcript); **Save note**
     stores a local note with `source: voice`, shows "Saved to Notes" with
     **Open**, and resets the form. **Discard** drops the transcript.
+  - **Clean up dictation text** (Settings → *Clean up dictation text*, on
+    by default): optional rule-based polish applied to the transcript
+    before review — removes filler words (um/uh), fixes capitalization,
+    standalone "i", spacing, and final punctuation. Turn it off for the
+    raw transcript. (Basic whitespace/marker cleanup always applies.)
   - Model manager (Settings → *Models & downloads* → *On-device models*, or
     from the Voice tab): lists Tiny English (74.1 MB), Base English
     (141.1 MB), and Small Multilingual incl. Hindi (181.3 MB) with exact
@@ -119,7 +124,7 @@ flutter run --dart-define=HELP_PHONE_NUMBER="+91 98765 43210"
 flutter test
 ```
 
-171 tests total. Suites cover schema v1 + FTS triggers, FTS query building,
+175 tests total. Suites cover schema v1 + FTS triggers, FTS query building,
 repository CRUD/search/trash/outbox/backup/persistence, widget flows (search,
 filters, autosave, card actions, settings backup/import/delete, shell
 navigation), the Phase 2 assistant (strict action schema, rule parser, FAQ
@@ -136,7 +141,8 @@ Phase 3 voice MVP:
 - `voice_session_controller_test.dart` — permission/short-take/silence
   handling, in-memory PCM transcription, buffer clearing, model reuse/reload,
   60 s auto-stop, cancel during recording/transcription, errors and
-  recovery, vanished/corrupt model handling, disposal, log privacy.
+  recovery, vanished/corrupt model handling, disposal, log privacy, plus
+  basic-cleanup/polish transcript units and the cleanup-off path.
 - `voice_flow_test.dart` — flag-off 3-tab shell + gated pages; flag-on
   4-tab shell, Settings/model-manager navigation, model metadata, download
   progress/cancel/checksum error/retry/delete confirm, full dictate → edit →
