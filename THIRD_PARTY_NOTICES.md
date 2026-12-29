@@ -35,6 +35,7 @@ Last updated: 2026-12-27 (Phase 3).
 | `uuid` | 4.7.0 | MIT | Copyright (c) 2021 Yulian Kuncheff |
 | `url_launcher` (+ Android/iOS/platform packages) | 6.3.3 (platform packages as resolved in `app/pubspec.lock`) | BSD-3-Clause | Copyright 2013 The Flutter Authors |
 | `whisper_cpp_flutter_plus` | 0.5.1 (pub.dev, hosted) | MIT | Copyright (c) 2026 Gurwinder Singh. Vendors whisper.cpp v1.9.2, ggml, and parakeet core (MIT, Copyright (c) 2023–2026 The ggml authors); native bridges and model manager/recorder bindings. |
+| `file_picker` | 13.6.3 | MIT | Copyright (c) 2018 Miguel Ruivo. Opens the system file picker to import a whisper.cpp `.bin` model file from device storage (2026-12-29 update); the picked file is copied into app storage and SHA-256-verified before use. |
 | `http` (transitive, via `whisper_cpp_flutter_plus`) | 1.7.0 | BSD-3-Clause | Copyright 2014, the Dart project authors |
 | `ffi` (transitive, via `whisper_cpp_flutter_plus`) | 2.2.0 | BSD-3-Clause | Copyright 2019, the Dart project authors |
 | `crypto` (via `whisper_cpp_flutter_plus`; direct dev dependency for tests) | 3.0.8 | BSD-3-Clause | Copyright 2015, the Dart project authors |
@@ -61,9 +62,9 @@ Notes:
   arm64 devices only. A local, gitignored fork adding `x86_64` to `abiFilters`
   exists outside the repo for emulator testing; it is deliberately **not**
   committed to keep the repository lean.
-- `crypto` is a direct dev dependency used by `voice_model_store_test.dart`
-  to compute SHA-256 digests; it is also a runtime dependency of
-  `whisper_cpp_flutter_plus` and is shipped because the plugin uses it.
+- `crypto` is a direct dependency: the plugin uses it for download
+  verification, tests use it for digests, and model-file import (2026-12-29
+  update) uses it to verify an imported file's SHA-256 at runtime.
 
 ## Downloaded speech models (not bundled)
 
@@ -96,7 +97,6 @@ before changing the pinned revision or host.
 | `flutter_lints` | 6.0.0 | BSD-3-Clause | Copyright 2013 The Flutter Authors |
 | `drift_dev` | 2.36.0 | MIT | Copyright (c) 2021 Simon Binder |
 | `build_runner` | 2.17.2 | BSD-3-Clause | Copyright 2016, the Dart project authors |
-| `crypto` | 3.0.8 | BSD-3-Clause | Copyright 2015, the Dart project authors (also a runtime dependency of `whisper_cpp_flutter_plus`) |
 
 ## Project-authored content
 
@@ -129,3 +129,10 @@ items) and must be re-verified before adoption:
   `gemma` (EmbeddingGemma) — require review or are excluded under the
   project's permissive-license policy. Device `SpeechRecognizer` was not used
   in Phase 3 (offline behavior cannot be guaranteed across OEMs).
+- **Telegram TinyASR** (`TelegramMessenger/TinyASR`, evaluated 2026-12-29;
+  see `docs/phase3-decisions.md` §9.2): English pack `en-es-it-pt.tzf.gz`
+  (32,201,841 B) and Hindi pack `hi-mr-ur.tzf.gz` (31,845,582 B) publish
+  strong accuracy at ~1/3–1/6 of comparable Whisper sizes, but the model
+  and its Rust runtime are **GPL-3.0-or-later** and the `.tzf.gz` packs do
+  not run in whisper.cpp (no Flutter plugin). **Excluded** under the
+  permissive-only policy; not downloaded or linked.

@@ -417,6 +417,67 @@ void main() {
     );
 
     test(
+      'imports a picked file and selects it without logging the path',
+      () async {
+        final store = FakeVoiceModelStore();
+        final logs = <LogRecord>[];
+        final rig = _ModelsRig(store, logs: logs);
+        addTearDown(rig.dispose);
+        await rig.boot();
+
+        await rig.controller.importModel(
+          'tiny-en',
+          '/user/secret-folder/ggml-tiny.en.bin',
+        );
+
+        expect(store.importRequests, ['tiny-en']);
+        expect(
+          rig.state.entryFor('tiny-en').status,
+          VoiceModelStatus.installed,
+        );
+        expect(rig.state.selectedModelId, 'tiny-en');
+        expect(logs.last.event, 'voice.model_import');
+        expect(logs.last.data['phase'], 'completed');
+        for (final record in logs) {
+          for (final value in record.data.values) {
+            expect('$value', isNot(contains('secret-folder')));
+          }
+        }
+        _expectPrivacySafeLogs(logs);
+      },
+    );
+
+    test(
+      'rejects a mismatched import and passes custom URLs through',
+      () async {
+        final store = FakeVoiceModelStore();
+        final logs = <LogRecord>[];
+        final rig = _ModelsRig(store, logs: logs);
+        addTearDown(rig.dispose);
+        await rig.boot();
+
+        store.importError = const FormatException('size mismatch');
+        await rig.controller.importModel('tiny-en', '/picked/other.bin');
+
+        var entry = rig.state.entryFor('tiny-en');
+        expect(entry.status, VoiceModelStatus.failed);
+        expect(entry.error, VoiceModelError.importMismatch);
+        expect(rig.state.selectedModelId, isNull);
+        expect(logs.last.event, 'voice.model_import_failed');
+        expect(logs.last.data['status'], 'importMismatch');
+
+        // A pasted URL is forwarded to the store for the chosen model.
+        final uri = Uri.parse('https://example.com/ggml-tiny.en.bin');
+        await rig.controller.download('tiny-en', url: uri);
+        expect(store.downloadRequests, ['tiny-en']);
+        expect(store.downloadUrls, [uri]);
+        entry = rig.state.entryFor('tiny-en');
+        expect(entry.status, VoiceModelStatus.downloading);
+        _expectPrivacySafeLogs(logs);
+      },
+    );
+
+    test(
       'logs only whitelisted metadata across download, select, and delete',
       () async {
         final store = FakeVoiceModelStore(installed: ['tiny-en']);

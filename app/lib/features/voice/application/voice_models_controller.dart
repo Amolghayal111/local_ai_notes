@@ -83,7 +83,10 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
   }
 
   /// Downloads [modelId] if it is not already downloading/installed.
-  Future<void> download(String modelId) async {
+  ///
+  /// [url] optionally overrides the pinned URL (a pasted download link);
+  /// size/SHA-256 verification still uses the catalog entry.
+  Future<void> download(String modelId, {Uri? url}) async {
     final model = VoiceModelCatalog.byId(modelId);
     if (model == null || _disposed) {
       return;
@@ -112,7 +115,7 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
 
     try {
       final subscription = _store
-          .download(model)
+          .download(model, url: url)
           .listen(
             (progress) {
               if (_disposed || _generation[modelId] != generation) {
@@ -145,6 +148,80 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
     } catch (error, stackTrace) {
       _handleDownloadError(modelId, error, stackTrace, generation);
     }
+  }
+
+  /// Imports a user-picked model file for [modelId] from [sourcePath].
+  ///
+  /// The store copies the file into app storage and verifies its size and
+  /// SHA-256 against the catalog; a mismatch (wrong model, TinyASR pack,
+  /// safetensors/ONNX file) fails with [VoiceModelError.importMismatch].
+  /// The source path is never logged.
+  Future<void> importModel(String modelId, String sourcePath) async {
+    final model = VoiceModelCatalog.byId(modelId);
+    if (model == null || _disposed) {
+      return;
+    }
+    if (state.entryFor(modelId).isBusy) {
+      return;
+    }
+    _setEntry(
+      modelId,
+      VoiceModelEntry(
+        status: VoiceModelStatus.importing,
+        totalBytes: model.sizeBytes,
+      ),
+    );
+    final stopwatch = Stopwatch()..start();
+    ref.read(appLoggerProvider).info('voice.model_import', {
+      'feature': 'voice',
+      'mode': modelId,
+      'phase': 'started',
+      'status': 'ok',
+    });
+    try {
+      await _store.importModel(model, sourcePath);
+    } catch (error, stackTrace) {
+      if (_disposed) {
+        return;
+      }
+      final kind = switch (error) {
+        FormatException() => VoiceModelError.importMismatch,
+        FileSystemException() => VoiceModelError.storage,
+        _ => VoiceModelError.unknown,
+      };
+      _setEntry(
+        modelId,
+        VoiceModelEntry(status: VoiceModelStatus.failed, error: kind),
+      );
+      ref
+          .read(appLoggerProvider)
+          .error(
+            'voice.model_import_failed',
+            error,
+            stackTrace,
+            data: {'feature': 'voice', 'mode': modelId, 'status': kind.name},
+          );
+      return;
+    }
+    if (_disposed) {
+      return;
+    }
+    final next = Map<String, VoiceModelEntry>.of(state.entries);
+    next[modelId] = VoiceModelEntry.installed;
+    final selected = state.selectedModelId;
+    final keepSelected =
+        selected != null && (next[selected]?.isInstalled ?? false);
+    state = VoiceModelsState(
+      entries: Map.unmodifiable(next),
+      selectedModelId: keepSelected ? selected : modelId,
+    );
+    ref.read(appLoggerProvider).info('voice.model_import', {
+      'feature': 'voice',
+      'mode': modelId,
+      'phase': 'completed',
+      'status': 'ok',
+      'duration_ms': stopwatch.elapsedMilliseconds,
+    });
   }
 
   /// Stops an active download. Partial bytes stay on disk for resume.

@@ -1,4 +1,4 @@
-﻿# Local AI Notes — Tight Build Roadmap (Read First)
+# Local AI Notes — Tight Build Roadmap (Read First)
 
 > **Purpose:** Source-of-truth plan for building **Local AI Notes**. Before implementation, read this file and execute the current phase only. Update this file only when the user asks.
 
@@ -160,7 +160,7 @@ app/lib/
 - [x] On-device ASR integration + transcript editor + save.
 - [x] Model download manager (size/checksum/progress/delete).
 **Exit:** dictate -> transcript -> edit -> save works offline; no audio stored/sent.
-**Status:** Implemented; `FEATURE_VOICE` stays off by default and gates every voice UI/route. Verified by automated tests (159 total) and emulator smoke for gated UI plus real model download/checksum/install/delete; the x86_64 emulator cannot run the arm-only whisper libs. On-device transcription, the Dimensity 6300 / 6 GB benchmark, and Hindi WER still need a physical arm64 device. Details and pending owner decisions are in `AI_Notes1/docs/phase3-decisions.md` and `AI_Notes1/build.md`.
+**Status:** Implemented; `FEATURE_VOICE` stays off by default and gates every voice UI/route. Verified by automated tests (171 total, incl. model import/URL + info guidance added 2026-12-29; TinyASR evaluated and rejected — GPL-3.0 + non-whisper.cpp runtime, see phase3-decisions §9) and emulator smoke for gated UI plus real model download/checksum/install/delete; the x86_64 emulator cannot run the arm-only whisper libs. On-device transcription, the Dimensity 6300 / 6 GB benchmark, and Hindi WER still need a physical arm64 device. Details and pending owner decisions are in `AI_Notes1/docs/phase3-decisions.md` and `AI_Notes1/build.md`.
 
 ### Phase 4 — Smart On-Device (Week 5-6)
 - [ ] Semantic FAQ/notes embeddings.

@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/plugin_voice_model_file_picker.dart';
 import '../data/plugin_voice_recorder.dart';
 import '../data/voice_model_store.dart';
 import '../data/whisper_cpp_transcriber.dart';
+import '../domain/voice_model_file_picker.dart';
 import '../domain/voice_recorder.dart';
 import '../domain/voice_transcriber.dart';
 import 'voice_models_controller.dart';
@@ -17,6 +19,11 @@ final voiceModelStoreProvider = Provider<VoiceModelStore>((ref) {
   final store = WhisperModelStore();
   ref.onDispose(() => unawaited(store.dispose()));
   return store;
+});
+
+/// System file picker used to import a model file from storage.
+final voiceModelFilePickerProvider = Provider<VoiceModelFilePicker>((ref) {
+  return PluginVoiceModelFilePicker();
 });
 
 /// Microphone recorder that streams in-memory PCM chunks.

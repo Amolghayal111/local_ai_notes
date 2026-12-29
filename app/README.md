@@ -52,11 +52,21 @@ voice decisions, model catalog, and pending verifications.
     from the Voice tab): lists Tiny English (74.1 MB), Base English
     (141.1 MB), and Small Multilingual incl. Hindi (181.3 MB) with exact
     bytes, license, source (`ggerganov/whisper.cpp`, MIT), and full SHA-256.
-    Models are **never bundled or auto-downloaded**; tap **Download** to
-    fetch over HTTPS, watch progress, cancel, retry after an error, or
-    delete after confirmation. Files live in app-private storage
-    (`whisper_models/`), and SHA-256 is checked on download and again before
-    the first load.
+    Models are **never bundled or auto-downloaded**. Two side-by-side ways
+    to add one: **Import from storage** — pick the exact `.bin` file you
+    downloaded yourself (size + SHA-256 checked, wrong files rejected) —
+    or **Download from URL** — the official HTTPS link on each card, or
+    paste your own HTTPS link for that model. Watch progress, cancel,
+    retry after an error, or delete after confirmation. Files live in
+    app-private storage (`whisper_models/`), and SHA-256 is checked on
+    download/import and again before the first load.
+  - The small ⓘ button (top right on the Voice page and model manager)
+    explains which models work: only the three whisper.cpp `.bin` models
+    above; only Small Multilingual understands Hindi (the English models
+    cannot). Telegram TinyASR packs (`.tzf.gz`, GPL-3.0, own Rust runtime)
+    and `.safetensors`/ONNX models do **not** work here and are rejected —
+    see `../docs/phase3-decisions.md` §9.2. The Voice page also shows a
+    can/cannot line for the selected model.
   - Notes-only; no audio is retained after a take. Friendly notices cover
     no model, permission denied, short takes, silence, mic errors, failed
     transcription, and a vanished/corrupt model file.
@@ -108,7 +118,7 @@ flutter run --dart-define=HELP_PHONE_NUMBER="+91 98765 43210"
 flutter test
 ```
 
-159 tests total. Suites cover schema v1 + FTS triggers, FTS query building,
+171 tests total. Suites cover schema v1 + FTS triggers, FTS query building,
 repository CRUD/search/trash/outbox/backup/persistence, widget flows (search,
 filters, autosave, card actions, settings backup/import/delete, shell
 navigation), the Phase 2 assistant (strict action schema, rule parser, FAQ
@@ -129,7 +139,9 @@ Phase 3 voice MVP:
 - `voice_flow_test.dart` — flag-off 3-tab shell + gated pages; flag-on
   4-tab shell, Settings/model-manager navigation, model metadata, download
   progress/cancel/checksum error/retry/delete confirm, full dictate → edit →
-  save flow, notices, in-flight cancel, and multilingual model switch.
+  save flow, notices, in-flight cancel, multilingual model switch, the
+  side-by-side import/URL selector, import success/rejection, custom-URL
+  HTTPS validation, info-button dialogs, and per-model capability lines.
 - Native whisper.cpp inference itself is not executed in unit/widget tests
   (fakes are used); device verification is tracked in
   `../docs/phase3-decisions.md` §6.
@@ -147,7 +159,8 @@ Phase 3 voice MVP:
   gated message and the shell keeps its original 3-tab layout when the flag
   is off.
 - Phase 3 added `whisper_cpp_flutter_plus 0.5.1` (MIT; pulls `http 1.7.0`
-  and `ffi 2.2.0`) and dev-only `crypto 3.0.8` — see
+  and `ffi 2.2.0`) and `crypto 3.0.8`; the 2026-12-29 update added
+  `file_picker 13.6.3` (MIT) for model-file import — see
   [`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). Do not add
   `whisper_flutter_new` (GPL-3.0) or `whisper_ggml` (LGPL ffmpeg-kit).
 - Model files are never committed, bundled, or auto-downloaded. The catalog

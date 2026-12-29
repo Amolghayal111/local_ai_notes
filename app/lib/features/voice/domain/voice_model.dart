@@ -49,6 +49,17 @@ class VoiceModelSpec {
   /// Whether the model can recognize languages other than English.
   bool get isMultilingual => languageTag == 'auto';
 
+  /// Whether this model can understand Hindi speech.
+  ///
+  /// Only the multilingual model can; the English-only models cannot, and
+  /// Hindi audio given to them produces wrong or empty transcripts.
+  bool get supportsHindi => isMultilingual;
+
+  /// Short "can / cannot do" line shown on the Voice page for this model.
+  String get capabilityLabel => isMultilingual
+      ? 'Can: English, Hindi and many other languages (auto-detect)'
+      : 'Can: English only. Cannot: Hindi or other languages';
+
   /// Size label using binary units (1 MB = 1024 * 1024 bytes).
   String get sizeLabel => formatByteSize(sizeBytes);
 
@@ -103,7 +114,8 @@ abstract final class VoiceModelCatalog {
     languageTag: 'en',
     languageLabel: 'English only',
     badge: 'Fast',
-    description: 'Quickest option for short English voice notes.',
+    description:
+        'Fastest. English only — Hindi and other languages will not work.',
   );
 
   /// Balanced English-only model (~141 MB) with better accuracy.
@@ -117,7 +129,9 @@ abstract final class VoiceModelCatalog {
     languageTag: 'en',
     languageLabel: 'English only',
     badge: 'Balanced',
-    description: 'More accurate English dictation. Slower than Tiny.',
+    description:
+        'Better English accuracy, slower than Tiny. English only — Hindi '
+        'will not work.',
   );
 
   /// Multilingual 5-bit quantized small model (~181 MB), including Hindi.
@@ -132,7 +146,8 @@ abstract final class VoiceModelCatalog {
     languageLabel: 'Multilingual (incl. Hindi)',
     badge: 'Multilingual',
     description:
-        'For Hindi and other languages. Best on 6 GB+ phones; 5-bit quantized.',
+        'Can: English, Hindi and many other languages (auto-detect). '
+        'Heaviest and slowest; best on 6 GB+ phones; 5-bit quantized.',
   );
 
   /// Stable display order used by the UI and selection fallback.

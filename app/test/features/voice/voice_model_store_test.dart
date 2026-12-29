@@ -184,6 +184,47 @@ void main() {
       },
     );
 
+    test('imports a picked local file after size and SHA-256 checks', () async {
+      final store = newStore();
+      final spec = _spec(
+        url: urlFor('/ggml-test.bin'),
+        sha256: _sha256(payload),
+        sizeBytes: payload.length,
+      );
+      final picked = File('${tempDir.path}/picked-ggml-test.bin');
+      await picked.writeAsBytes(payload);
+
+      await store.importModel(spec, picked.path);
+
+      expect(await store.installedModelIds([spec]), {spec.id});
+      final path = await store.verifiedModelPath(spec);
+      expect(path, isNotNull);
+      expect(await File(path!).readAsBytes(), payload);
+      expect(File('$path.import').existsSync(), isFalse);
+    });
+
+    test('rejects a wrong picked file on import and keeps nothing', () async {
+      final store = newStore();
+      final spec = _spec(
+        url: urlFor('/ggml-test.bin'),
+        sha256: _sha256(payload),
+        sizeBytes: payload.length,
+      );
+      final picked = File('${tempDir.path}/hi-mr-ur.tzf.gz');
+      await picked.writeAsBytes(payload.sublist(0, 1000));
+
+      await expectLater(
+        store.importModel(spec, picked.path),
+        throwsA(isA<FormatException>()),
+      );
+      expect(await store.installedModelIds([spec]), isEmpty);
+      expect(File('${tempDir.path}/${spec.fileName}').existsSync(), isFalse);
+      expect(
+        File('${tempDir.path}/${spec.fileName}.import').existsSync(),
+        isFalse,
+      );
+    });
+
     test('treats wrong-sized files as absent and rejects corrupted equal-sized files', () async {
       final store = newStore();
       final spec = _spec(

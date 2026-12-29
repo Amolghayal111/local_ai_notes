@@ -1,6 +1,6 @@
 # Local AI Notes — Build Log
 
-**Phase 0:** COMPLETE. **Phase 1:** COMPLETE. **Phase 2:** COMPLETE. **Phase 3:** IMPLEMENTED (Voice MVP; real-device ASR verification pending).
+**Phase 0:** COMPLETE. **Phase 1:** COMPLETE. **Phase 2:** COMPLETE. **Phase 3:** IMPLEMENTED (Voice MVP; real-device ASR verification pending; model import/URL + info guidance added 2026-12-29).
 
 - **Project root:** `F:\Opencode_Project1\AI_Notes1`
 - **Flutter app:** `F:\Opencode_Project1\AI_Notes1\app` (Android + iOS only)
@@ -299,6 +299,14 @@
 - **Plugin dependency:** `whisper_cpp_flutter_plus 0.5.1` resolves from pub.dev (hosted, sha256 pinned in `pubspec.lock`). It bundles unused parakeet/VAD native code and ships arm ABIs only.
 - **Emulator limitation (accepted):** an x86_64 emulator without arm translation cannot transcribe and shows `modelUnavailable` gracefully. Transcription was proven on the emulator using a local, gitignored fork that adds `x86_64` to `abiFilters`; that fork is kept outside the repo (`../local_backups/`) purely for local testing and is never committed. Real arm64 devices are unaffected.
 - Keep `package:material_ui/material_ui.dart`, no `sqlite3_flutter_libs`, plain `dart run build_runner build`; no GPL/AGPL/LGPL/CC-NC code or models; keep `AppLogger` whitelist-only (no audio/transcripts/note content/IDs).
+
+### Post-Phase-3 update (2026-12-29) — model import/URL side by side, info guidance, TinyASR rejected
+
+- **Two ways to add a model (side by side)** on `/settings/models`: **Import from storage** (system picker, `.bin` only, via new `file_picker 13.6.3` MIT; copy + exact size/SHA-256 verification in `WhisperModelStore.importModel`; mismatches fail with `VoiceModelError.importMismatch` and an explanation) and **Download from URL** (official pinned download per model, plus a "your own URL" card: pick the target catalog model, paste an HTTPS link — HTTP refused in UI — same checksum verification). New `importing` status; picked paths/URLs are never logged (`voice.model_import` / `voice.model_import_failed`, metadata = model id only).
+- **Info guidance:** small ⓘ button top-right on both the Voice page and model manager opens one shared dialog (`voice_model_info.dart`, "Which models work?"): the 3 whisper.cpp models that work, "only Small Multilingual understands Hindi", what is rejected (TinyASR `.tzf.gz`, `.safetensors`/`.pt`/`.onnx`, mismatched `.bin`). Voice page model card + each model card show a per-model can/cannot line (`VoiceModelSpec.capabilityLabel` / `supportsHindi`); catalog descriptions updated to say English-only models cannot do Hindi.
+- **TinyASR evaluated and rejected** (details in `docs/phase3-decisions.md` §9.2): `TelegramMessenger/TinyASR` English pack `en-es-it-pt.tzf.gz` 32,201,841 B and Hindi pack `hi-mr-ur.tzf.gz` 31,845,582 B are much smaller than Whisper and publish strong Hindi WER (FLEURS 10.4), but they are GPL-3.0-or-later (blocked by the permissive-only policy) and need a Rust Zipformer runtime — not whisper.cpp GGML, no Flutter plugin. Whisper catalog unchanged; revisit only on an owner license-policy change + native FFI + device benchmark.
+- **Deps:** `file_picker ^13.6.3` (MIT) added; `crypto 3.0.8` moved dev → dependencies (import verification now uses it at runtime).
+- **Verification:** `dart format lib test` clean; `flutter analyze` **No issues found**; `flutter test` **171 tests passed** (12 new: real-file import accept/reject, controller import/custom-URL/log-privacy, widget flows for side-by-side selector, import success/rejection, custom-URL HTTPS validation, info buttons/dialog content, capability lines); `flutter build apk --debug` **success**. Still pending (unchanged from Phase 3): spoken-audio accuracy, offline airplane-mode run, and the Dimensity 6300 / 6 GB + Hindi benchmark on a physical arm64 device; iOS unverified.
 
 ---
 

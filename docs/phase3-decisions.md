@@ -394,3 +394,76 @@ See `../THIRD_PARTY_NOTICES.md` for attribution.
 
 Related docs: `../build.md` (Phase 3 log & verification),
 `../THIRD_PARTY_NOTICES.md`, `README.md`, `../local-ai-notes-roadmap.md`.
+
+---
+
+## 9. Addendum 2026-12-29 — model import/URL, info guidance, TinyASR evaluated and rejected
+
+### 9.1 Implemented: two ways to add a model, side by side
+
+The model manager (`/settings/models`) now opens with two selectable
+options side by side — **Import from storage** and **Download from URL** —
+for every catalog model:
+
+- **Import from storage:** the system file picker (`.bin` only, via
+  `file_picker` 13.6.3, MIT) returns a local path; `WhisperModelStore.
+  importModel` copies it into `whisper_models/` (through a `.import`
+  staging file), then verifies exact size **and** SHA-256 against the
+  picked catalog model. A mismatch deletes the staging copy and fails with
+  `VoiceModelError.importMismatch` ("Pick the exact file shown above…
+  TinyASR (.tzf.gz), .safetensors and ONNX files will not work in this
+  app"). The picked path is never logged.
+- **Download from URL:** the existing official pinned-URL download per
+  model, plus a "Download from your own URL" card: choose which catalog
+  model the link is for, paste an `https://` URL (plain HTTP is refused in
+  the UI), and the same size/SHA-256 verification applies — a link to a
+  different file fails the checksum.
+- **Info guidance:** a small ⓘ button at the top-right of both the Voice
+  page and the model manager opens the same compact dialog ("Which
+  models work?"): the three whisper.cpp models that work, the Hindi rule
+  (only Small Multilingual understands Hindi), and what is rejected
+  (TinyASR, `.safetensors`/`.pt`/`.onnx`, mismatched `.bin`). The Voice
+  page model card also shows a per-model can/cannot line
+  (`VoiceModelSpec.capabilityLabel`), and each model card repeats it.
+
+Verified: `flutter analyze` clean, **171 tests pass** (12 new: store
+import accept/reject against real files, controller import + custom-URL
+forwarding + log privacy, widget flows for the side-by-side selector,
+import success/rejection, custom-URL validation, info buttons/dialog,
+per-model capability lines), debug APK builds.
+
+### 9.2 TinyASR (`TelegramMessenger/TinyASR`) — compared, NOT adopted
+
+Checked against the Hugging Face API/model card on 2026-12-29
+(revision `fd84d0d9d53869464859e521b7e783ddae89f056`):
+
+| Family | Pack / file | Size (bytes) | Published accuracy (model card) |
+|---|---|---:|---|
+| English | `models/en-es-it-pt.tzf.gz` | 32,201,841 | English FLEURS WER 7.8, Common Voice 17 WER 13.5 |
+| Hindi (+Marathi, Urdu) | `models/hi-mr-ur.tzf.gz` | 31,845,582 | Hindi FLEURS 10.4 / CV17 10.8; Marathi 18.2 / 18.1; Urdu 13.1 / 13.3 |
+| "Multilingual" | No single pack: 38 regional packs + `tinylid.bin.gz` (3,877,996 B, language ID only, **not** transcription) + `silero_vad.onnx.gz` (1,936,861 B) + `tinypar.tpar.gz` (714,826 B) | ~30–38 MiB per pack | vs MLKit/Apple Speech benchmarks (not vs Whisper) |
+
+Versus the shipped Whisper catalog (`tiny-en` 77,704,715 B English-only,
+`base-en` 147,964,211 B English-only, `small-multi` 190,085,487 B
+multilingual incl. Hindi `auto`): TinyASR is ~3–6× smaller, and its
+published Hindi/English scores are strong. **It still cannot be used in
+this app**, for two independent reasons:
+
+1. **License:** TinyASR is **GPL-3.0-or-later** (plus an app-store
+   exception). This project's policy (`docs/phase2-decisions.md` §3.2)
+   allows only permissive MIT/BSD/Apache components; GPL is blocked —
+   the same reason `whisper_flutter_new` was rejected.
+2. **Format/runtime:** runtime packs are proprietary `.tzf.gz` INT4
+   Zipformer/Zapformer files for the Rust/C library at
+   `github.com/dkaraush/tinyasr` — not whisper.cpp GGML `.bin`, not
+   single-file ONNX, and there is no Flutter plugin. Using them would
+   mean writing a new native Rust FFI runtime (plus decompression and
+   per-pack tokenizers) behind `VoiceTranscriber`.
+
+**Decision:** keep whisper.cpp (`tiny-en` default, `base-en`,
+`small-multi` for Hindi/multilingual). Revisit TinyASR only if (a) the
+owner changes the permissive-only license policy and open-sources the
+app accordingly, and (b) a Rust FFI integration is built and benchmarked
+against `small-multi` Hindi WER on the target Dimensity 6300 / 6 GB
+device from §6. The in-app info dialog states this rejection plainly so
+users do not import TinyASR files expecting them to work.

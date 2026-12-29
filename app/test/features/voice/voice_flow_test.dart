@@ -8,6 +8,7 @@ import 'package:local_ai_notes/core/providers/app_providers.dart';
 import 'package:local_ai_notes/domain/entities/note.dart';
 import 'package:local_ai_notes/features/settings/presentation/settings_page.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_model.dart';
+import 'package:local_ai_notes/features/voice/presentation/voice_model_info.dart';
 import 'package:local_ai_notes/features/voice/presentation/voice_models_page.dart';
 import 'package:local_ai_notes/features/voice/presentation/voice_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -306,7 +307,8 @@ void main() {
 
     expect(find.text('Speech model ready'), findsOneWidget);
     expect(find.textContaining('Tiny English'), findsOneWidget);
-    expect(find.textContaining('English only'), findsOneWidget);
+    // Language line plus the can/cannot capability line both say this.
+    expect(find.textContaining('English only'), findsWidgets);
 
     // Hold the mic, speak for 1.5 seconds, then release.
     final gesture = await _holdMic(tester, recorder);
@@ -537,6 +539,9 @@ void main() {
       await tester.tap(openModels);
       await tester.pumpAndSettle();
       expect(find.byType(VoiceModelsPage), findsOneWidget);
+      final download = find.byKey(const ValueKey('download_model_tiny-en'));
+      await _scrollModelsTo(tester, download);
+      expect(download, findsOneWidget);
       expect(find.text('Not downloaded'), findsWidgets);
     },
   );
@@ -632,6 +637,196 @@ void main() {
       tester.widget<TextField>(transcriptField).controller!.text,
       'नमस्ते दोस्त',
     );
+  });
+
+  testWidgets(
+    'models page has import and URL side by side, imports, and opens info',
+    (tester) async {
+      // A tall surface keeps the side-by-side selector mounted while the
+      // first model card is also on screen.
+      tester.view.physicalSize = const Size(1200, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      final store = FakeVoiceModelStore();
+      final picker = FakeVoiceModelFilePicker();
+      await pumpTestApp(
+        tester,
+        features: _voiceOn,
+        modelStore: store,
+        modelFilePicker: picker,
+      );
+      await _openModelsFromSettings(tester);
+
+      // The two ways to add a model sit side by side at the top.
+      expect(
+        find.byKey(const ValueKey('model_source_import_option')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('model_source_url_option')),
+        findsOneWidget,
+      );
+      expect(find.text('Import from storage'), findsOneWidget);
+      expect(find.text('Download from URL'), findsWidgets);
+
+      // Switch to Import: cards now offer Import instead of Download.
+      await tester.tap(
+        find.byKey(const ValueKey('model_source_import_option')),
+      );
+      await tester.pumpAndSettle();
+      final importTiny = find.byKey(const ValueKey('import_model_tiny-en'));
+      await _scrollModelsTo(tester, importTiny);
+      expect(importTiny, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('download_model_tiny-en')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('custom_model_url_field')),
+        findsNothing,
+      );
+
+      // A wrong file is rejected with instructions, not installed.
+      store.importError = const FormatException('size mismatch');
+      await tester.tap(importTiny);
+      await tester.pumpAndSettle();
+      expect(picker.pickCalls, 1);
+      expect(store.importRequests, ['tiny-en']);
+      final error = tester.widget<Text>(
+        find.byKey(const ValueKey('model_error_tiny-en')),
+      );
+      expect(error.data, contains('will not'));
+      expect(error.data, contains('TinyASR'));
+      expect(find.text('Installed'), findsNothing);
+
+      // Picking the right file imports and installs the model.
+      await tester.tap(importTiny);
+      await tester.pumpAndSettle();
+      expect(store.importRequests, ['tiny-en', 'tiny-en']);
+      expect(find.text('Installed'), findsOneWidget);
+
+      // Back to URL mode: official download buttons return.
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('model_source_url_option')),
+        200,
+        scrollable: _modelsScrollable(),
+      );
+      await tester.tap(find.byKey(const ValueKey('model_source_url_option')));
+      await tester.pumpAndSettle();
+      final customField = find.byKey(const ValueKey('custom_model_url_field'));
+      await _scrollModelsTo(tester, customField);
+      expect(customField, findsOneWidget);
+
+      // The top-right info button explains which models cannot be used.
+      await tester.tap(find.byKey(const ValueKey('voice_model_info_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Which models work?'), findsOneWidget);
+      expect(
+        find.textContaining('Works in this app (whisper.cpp .bin only)'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Which models work?'), findsNothing);
+    },
+  );
+
+  testWidgets('custom URL download validates HTTPS and forwards the link', (
+    tester,
+  ) async {
+    final store = FakeVoiceModelStore();
+    await pumpTestApp(tester, features: _voiceOn, modelStore: store);
+    await _openModelsFromSettings(tester);
+
+    final field = find.byKey(const ValueKey('custom_model_url_field'));
+    await _scrollModelsTo(tester, field);
+    final button = find.byKey(const ValueKey('custom_url_download_button'));
+    await _scrollModelsTo(tester, button);
+
+    // Plain HTTP is refused before anything is downloaded.
+    await tester.enterText(field, 'http://example.com/ggml-base.en.bin');
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Paste a full HTTPS link'), findsOneWidget);
+    expect(store.downloadRequests, isEmpty);
+
+    // A valid HTTPS link for the picked model starts its download.
+    final chip = find.byKey(const ValueKey('custom_url_model_base-en'));
+    await _scrollModelsTo(tester, chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'https://example.com/ggml-base.en.bin');
+    await _scrollModelsTo(tester, button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(store.downloadRequests, ['base-en']);
+    expect(store.downloadUrls, [
+      Uri.parse('https://example.com/ggml-base.en.bin'),
+    ]);
+    expect(
+      find.byKey(const ValueKey('download_progress_base-en')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('voice page info button and per-model can/cannot instructions', (
+    tester,
+  ) async {
+    final store = FakeVoiceModelStore(installed: ['tiny-en', 'small-multi']);
+    await pumpTestApp(tester, features: _voiceOn, modelStore: store);
+    await _openVoiceTab(tester);
+
+    // Selected (Tiny) model: English works, Hindi does not.
+    final capability = find.byKey(
+      const ValueKey('voice_model_capability_label'),
+    );
+    await _scrollVoiceTo(tester, capability);
+    expect(tester.widget<Text>(capability).data, contains('English only'));
+    expect(tester.widget<Text>(capability).data, contains('Cannot: Hindi'));
+
+    // Switching to Small Multilingual flips the instruction.
+    final chip = find.byKey(const ValueKey('voice_model_chip_small-multi'));
+    await _scrollVoiceTo(tester, chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(capability).data,
+      contains('Hindi and many other languages'),
+    );
+
+    // The top-right info button opens the same can/cannot guidance.
+    await tester.tap(find.byKey(const ValueKey('voice_model_info_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Which models work?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Which models work?'), findsNothing);
+  });
+
+  testWidgets('info content compares Whisper models with TinyASR', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: VoiceModelInfoContent())),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Tiny English'), findsOneWidget);
+    expect(find.textContaining('ggml-small-q5_1.bin'), findsOneWidget);
+    expect(
+      find.textContaining('Only Small Multilingual understands Hindi'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Telegram TinyASR (.tzf.gz packs)'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('GPL-3.0'), findsWidgets);
+    expect(find.textContaining('.safetensors'), findsWidgets);
   });
 
   testWidgets('voice pages render a gated message when FEATURE_VOICE is off', (

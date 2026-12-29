@@ -5,13 +5,14 @@ enum VoiceModelStatus {
   checking,
   notDownloaded,
   downloading,
+  importing,
   deleting,
   installed,
   failed,
 }
 
 /// User-actionable failure reason for a model operation.
-enum VoiceModelError { network, checksum, storage, unknown }
+enum VoiceModelError { network, checksum, storage, unknown, importMismatch }
 
 /// UI state for one catalog model.
 class VoiceModelEntry {
@@ -49,7 +50,10 @@ class VoiceModelEntry {
 
   bool get isDownloading => status == VoiceModelStatus.downloading;
 
-  bool get isBusy => isDownloading || status == VoiceModelStatus.deleting;
+  bool get isImporting => status == VoiceModelStatus.importing;
+
+  bool get isBusy =>
+      isDownloading || isImporting || status == VoiceModelStatus.deleting;
 
   /// Download completion ratio in the range 0..1.
   double get fraction {

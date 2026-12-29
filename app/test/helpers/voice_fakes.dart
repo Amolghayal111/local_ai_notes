@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:local_ai_notes/features/voice/data/voice_model_store.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_model.dart';
+import 'package:local_ai_notes/features/voice/domain/voice_model_file_picker.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_recorder.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_transcriber.dart';
 
@@ -26,12 +27,15 @@ class FakeVoiceModelStore implements VoiceModelStore {
   Object? downloadError;
   Object? deleteError;
   Object? verifyError;
+  Object? importError;
 
   /// When true, [installedModelIds] throws [StateError].
   bool failInstalledScan = false;
 
   final List<String> installedRequests = [];
   final List<String> downloadRequests = [];
+  final List<Uri?> downloadUrls = [];
+  final List<String> importRequests = [];
   final List<String> deleteRequests = [];
   final List<String> verifiedRequests = [];
   final List<String> cancelledDownloads = [];
@@ -73,8 +77,9 @@ class FakeVoiceModelStore implements VoiceModelStore {
   }
 
   @override
-  Stream<VoiceDownloadProgress> download(VoiceModelSpec model) {
+  Stream<VoiceDownloadProgress> download(VoiceModelSpec model, {Uri? url}) {
     downloadRequests.add(model.id);
+    downloadUrls.add(url);
     late final StreamController<VoiceDownloadProgress> controller;
     controller = StreamController<VoiceDownloadProgress>(
       onListen: () {
@@ -93,6 +98,17 @@ class FakeVoiceModelStore implements VoiceModelStore {
     );
     _downloads.putIfAbsent(model.id, () => []).add(controller);
     return controller.stream;
+  }
+
+  @override
+  Future<void> importModel(VoiceModelSpec model, String sourcePath) async {
+    importRequests.add(model.id);
+    final error = importError;
+    if (error != null) {
+      importError = null;
+      throw error;
+    }
+    installedIds.add(model.id);
   }
 
   @override
@@ -132,6 +148,30 @@ class FakeVoiceModelStore implements VoiceModelStore {
 /// Stand-in exception type used for storage failures in fakes.
 class FileSystemLikeException implements Exception {
   const FileSystemLikeException();
+}
+
+/// Scriptable [VoiceModelFilePicker] that returns a fixed path.
+class FakeVoiceModelFilePicker implements VoiceModelFilePicker {
+  FakeVoiceModelFilePicker({this.pickedPath = '/fake/ggml-tiny.en.bin'});
+
+  /// Path returned by [pickModelFile]; `null` simulates cancelling.
+  String? pickedPath;
+
+  /// When set, [pickModelFile] throws this once.
+  Object? pickError;
+
+  int pickCalls = 0;
+
+  @override
+  Future<String?> pickModelFile() async {
+    pickCalls++;
+    final error = pickError;
+    if (error != null) {
+      pickError = null;
+      throw error;
+    }
+    return pickedPath;
+  }
 }
 
 /// Scriptable [VoiceRecorder] that emits PCM chunks on demand into memory.

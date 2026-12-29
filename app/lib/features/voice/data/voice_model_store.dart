@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
 import 'package:whisper_cpp_flutter_plus/whisper_cpp_flutter_plus.dart';
 
@@ -30,7 +31,18 @@ abstract interface class VoiceModelStore {
   Future<Set<String>> installedModelIds(List<VoiceModelSpec> models);
 
   /// Downloads [model] into app storage, verifying its SHA-256 checksum.
-  Stream<VoiceDownloadProgress> download(VoiceModelSpec model);
+  ///
+  /// When [url] is given it replaces the model's pinned URL (the user pasted
+  /// a download URL); the expected size and SHA-256 still come from [model],
+  /// so a URL pointing at a different file fails the checksum.
+  Stream<VoiceDownloadProgress> download(VoiceModelSpec model, {Uri? url});
+
+  /// Copies a user-picked model file at [sourcePath] into app storage.
+  ///
+  /// Throws [FormatException] when the file has the wrong size or SHA-256
+  /// for [model] (for example a TinyASR `.tzf.gz` pack or a different
+  /// whisper model); the rejected copy is removed.
+  Future<void> importModel(VoiceModelSpec model, String sourcePath);
 
   /// Deletes [model] and any partial download from app storage.
   Future<void> delete(VoiceModelSpec model);
@@ -83,10 +95,13 @@ class WhisperModelStore implements VoiceModelStore {
   }
 
   @override
-  Stream<VoiceDownloadProgress> download(VoiceModelSpec model) async* {
+  Stream<VoiceDownloadProgress> download(
+    VoiceModelSpec model, {
+    Uri? url,
+  }) async* {
     final manager = _active;
     final stream = manager.download(
-      Uri.parse(model.url),
+      url ?? Uri.parse(model.url),
       model.fileName,
       sha256Hex: model.sha256,
       allowInsecureHttp: _allowInsecureHttp,
@@ -96,6 +111,46 @@ class WhisperModelStore implements VoiceModelStore {
         receivedBytes: progress.received,
         totalBytes: progress.total > 0 ? progress.total : model.sizeBytes,
       );
+    }
+  }
+
+  @override
+  Future<void> importModel(VoiceModelSpec model, String sourcePath) async {
+    final source = File(sourcePath);
+    if (!await source.exists()) {
+      throw const FormatException('Picked model file not found');
+    }
+    if (await source.length() != model.sizeBytes) {
+      throw FormatException(
+        'Picked file size does not match ${model.displayName}',
+      );
+    }
+    final directory = await _active.directory;
+    final destination = File(p.join(directory.path, model.fileName));
+    if (p.canonicalize(source.path) == p.canonicalize(destination.path)) {
+      // Already in app storage under the right name: only verify it.
+      final digest = await crypto.sha256.bind(source.openRead()).first;
+      if (digest.toString() != model.sha256) {
+        throw const FormatException('Picked file checksum mismatch');
+      }
+      return;
+    }
+    final staging = File('${destination.path}.import');
+    try {
+      await source.copy(staging.path);
+      final digest = await crypto.sha256.bind(staging.openRead()).first;
+      if (digest.toString() != model.sha256) {
+        throw const FormatException('Picked file checksum mismatch');
+      }
+      if (await destination.exists()) {
+        await destination.delete();
+      }
+      await staging.rename(destination.path);
+    } catch (_) {
+      if (await staging.exists()) {
+        await staging.delete();
+      }
+      rethrow;
     }
   }
 

@@ -14,6 +14,7 @@ import '../application/voice_models_state.dart';
 import '../application/voice_providers.dart';
 import '../application/voice_session_controller.dart';
 import '../application/voice_session_state.dart';
+import 'voice_model_info.dart';
 
 /// Voice MVP: hold-to-talk dictation, transcript editing, and saving the
 /// result as a local note. Shown when `FEATURE_VOICE` is enabled (default)
@@ -172,7 +173,10 @@ class _VoicePageState extends ConsumerState<VoicePage>
 
     if (!features.voice) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Voice note')),
+        appBar: AppBar(
+          title: const Text('Voice note'),
+          actions: const [VoiceModelInfoButton()],
+        ),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -215,6 +219,7 @@ class _VoicePageState extends ConsumerState<VoicePage>
             ),
           ],
         ),
+        actions: const [VoiceModelInfoButton()],
       ),
       body: SafeArea(
         top: false,
@@ -317,7 +322,9 @@ class _VoicePageState extends ConsumerState<VoicePage>
                             Text(
                               'Download a model once, then dictate without '
                               'internet. Models are 74–181 MB and live only on '
-                              'this device.',
+                              'this device. English-only models cannot '
+                              'understand Hindi — choose Small Multilingual '
+                              'for Hindi.',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                                 height: 1.4,
@@ -374,6 +381,17 @@ class _VoicePageState extends ConsumerState<VoicePage>
                               ' · ${selected.languageLabel}',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              selected.capabilityLabel,
+                              key: const ValueKey(
+                                'voice_model_capability_label',
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                height: 1.3,
                               ),
                             ),
                           ],

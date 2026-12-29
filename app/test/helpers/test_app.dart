@@ -12,6 +12,7 @@ import 'package:local_ai_notes/data/repositories/drift_notes_repository.dart';
 import 'package:local_ai_notes/features/assistant/application/assistant_providers.dart';
 import 'package:local_ai_notes/features/voice/application/voice_providers.dart';
 import 'package:local_ai_notes/features/voice/data/voice_model_store.dart';
+import 'package:local_ai_notes/features/voice/domain/voice_model_file_picker.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_recorder.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_transcriber.dart';
 
@@ -77,6 +78,7 @@ Future<TestHarness> pumpTestApp(
   VoiceRecorder? recorder,
   VoiceTranscriber? transcriber,
   VoiceModelStore? modelStore,
+  VoiceModelFilePicker? modelFilePicker,
 }) async {
   final h = harness ?? createTestHarness();
   await tester.pumpWidget(
@@ -97,6 +99,9 @@ Future<TestHarness> pumpTestApp(
         ),
         voiceModelStoreProvider.overrideWithValue(
           modelStore ?? FakeVoiceModelStore(),
+        ),
+        voiceModelFilePickerProvider.overrideWithValue(
+          modelFilePicker ?? FakeVoiceModelFilePicker(),
         ),
       ],
       child: const LocalAiNotesApp(),
