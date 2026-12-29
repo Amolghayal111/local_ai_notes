@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:whisper_cpp_flutter_plus/whisper_cpp_flutter_plus.dart';
 
 import '../domain/voice_model.dart';
@@ -114,8 +115,56 @@ class WhisperModelStore implements VoiceModelStore {
     }
   }
 
+  /// Deletes the file picker's cache copy of a picked model, if any.
+  ///
+  /// Android/iOS pickers copy the chosen file into the app cache before
+  /// returning its path; leaving that copy behind would keep a second
+  /// ~74–181 MB barely-needed copy on disk after every import. Best
+  /// effort only: anything outside the cache directory is never touched,
+  /// and failures are ignored (the OS reclaims cache space eventually).
+  /// Maps the Android `/data/data/<pkg>` alias to `/data/user/0/<pkg>`.
+  ///
+  /// The file picker reports cache copies under `/data/data/...` while
+  /// path_provider reports the same directory under `/data/user/0/...`;
+  /// canonicalize does not unify the two on device, so prefix checks must
+  /// normalize the root first.
+  static String _normalizeAndroidDataRoot(String path) {
+    const alias = '/data/data/';
+    if (path.startsWith(alias)) {
+      return '/data/user/0/${path.substring(alias.length)}';
+    }
+    return path;
+  }
+
+  Future<void> _deletePickerCacheCopy(String sourcePath) async {
+    try {
+      final cacheDirectory = await getApplicationCacheDirectory();
+      final cachePath = _normalizeAndroidDataRoot(
+        p.canonicalize(cacheDirectory.path),
+      );
+      final source = _normalizeAndroidDataRoot(p.canonicalize(sourcePath));
+      if (!p.isWithin(cachePath, source)) {
+        return;
+      }
+      final file = File(source);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {
+      // Best-effort cleanup; import results do not depend on it.
+    }
+  }
+
   @override
   Future<void> importModel(VoiceModelSpec model, String sourcePath) async {
+    try {
+      await _importModel(model, sourcePath);
+    } finally {
+      await _deletePickerCacheCopy(sourcePath);
+    }
+  }
+
+  Future<void> _importModel(VoiceModelSpec model, String sourcePath) async {
     final source = File(sourcePath);
     if (!await source.exists()) {
       throw const FormatException('Picked model file not found');

@@ -822,7 +822,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('Telegram TinyASR (.tzf.gz packs)'),
+      find.textContaining('Telegram TinyASR (.tzf.gz / .gguf packs'),
       findsOneWidget,
     );
     expect(find.textContaining('GPL-3.0'), findsWidgets);

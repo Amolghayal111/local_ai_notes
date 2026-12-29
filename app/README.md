@@ -63,9 +63,10 @@ voice decisions, model catalog, and pending verifications.
   - The small ⓘ button (top right on the Voice page and model manager)
     explains which models work: only the three whisper.cpp `.bin` models
     above; only Small Multilingual understands Hindi (the English models
-    cannot). Telegram TinyASR packs (`.tzf.gz`, GPL-3.0, own Rust runtime)
-    and `.safetensors`/ONNX models do **not** work here and are rejected —
-    see `../docs/phase3-decisions.md` §9.2. The Voice page also shows a
+    cannot). Telegram TinyASR packs (`.tzf.gz`/`.gguf` incl. the audio.cpp
+    GGUF fork, GPL-3.0 weights, own runtime) and `.safetensors`/ONNX
+    models do **not** work here and are rejected — see
+    `../docs/phase3-decisions.md` §9.2–9.3. The Voice page also shows a
     can/cannot line for the selected model.
   - Notes-only; no audio is retained after a take. Friendly notices cover
     no model, permission denied, short takes, silence, mic errors, failed

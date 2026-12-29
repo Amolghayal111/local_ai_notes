@@ -136,3 +136,10 @@ items) and must be re-verified before adoption:
   and its Rust runtime are **GPL-3.0-or-later** and the `.tzf.gz` packs do
   not run in whisper.cpp (no Flutter plugin). **Excluded** under the
   permissive-only policy; not downloaded or linked.
+- **TinyASR-GGUF** (`amx-community/TinyASR-GGUF`, evaluated 2026-12-29;
+  see `docs/phase3-decisions.md` §9.3): community GGUF (`audiocpp`
+  Zipformer) conversions of 12 TinyASR packs for **audio.cpp**
+  (Apache-2.0 runtime, `main` branch only, no Flutter/Android binding).
+  The converted weights are explicitly **GPL-3.0** and are not
+  Whisper-architecture weights, so whisper.cpp cannot load them.
+  **Excluded**; not downloaded or linked.

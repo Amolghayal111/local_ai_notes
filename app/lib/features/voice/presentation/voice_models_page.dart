@@ -160,8 +160,8 @@ class _VoiceModelsPageState extends ConsumerState<VoiceModelsPage> {
               _source == _ModelSource.importFile
                   ? 'Tap Import on a model, then pick its exact .bin file '
                         'from storage. Name, size and SHA-256 are checked. '
-                        'TinyASR (.tzf.gz), .safetensors and ONNX files '
-                        'will not work here.'
+                        'TinyASR (.tzf.gz/.gguf), .safetensors and ONNX '
+                        'files will not work here.'
                   : 'Downloads the official file for each model over '
                         'HTTPS, or paste your own HTTPS link below. The '
                         'SHA-256 checksum is always checked.',
@@ -704,8 +704,8 @@ class _ModelCard extends StatelessWidget {
       VoiceModelError.importMismatch =>
         'That file does not match this model (name, size and SHA-256). '
             'Pick the exact file shown above, e.g. ${spec.fileName}. '
-            'TinyASR (.tzf.gz), .safetensors and ONNX files will not '
-            'work in this app.',
+            'TinyASR (.tzf.gz/.gguf), .safetensors and ONNX files will '
+            'not work in this app.',
       VoiceModelError.storage =>
         "Couldn't save the model on this device. Check free storage and "
             'try again.',

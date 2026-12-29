@@ -70,11 +70,12 @@ class VoiceModelInfoContent extends StatelessWidget {
           const SizedBox(height: 8),
           Text('Does NOT work here (rejected):', style: heading),
           line(
-            '✗ Telegram TinyASR (.tzf.gz packs): smaller and strong Hindi '
-            'scores on paper, but needs its own GPL-3.0 Rust runtime — not '
-            'whisper.cpp, no Flutter plugin. This app only ships permissive '
-            '(MIT/BSD/Apache) components, so TinyASR cannot be used unless '
-            'that policy changes.',
+            '✗ Telegram TinyASR (.tzf.gz / .gguf packs, incl. the community '
+            'audio.cpp GGUF): smaller and strong Hindi scores on paper, '
+            'but needs its own GPL-3.0 runtime (Rust / audio.cpp Zipformer) '
+            '— not whisper.cpp, no Flutter plugin. This app only ships '
+            'permissive (MIT/BSD/Apache) components, so TinyASR cannot be '
+            'used unless that policy changes.',
           ),
           line(
             '✗ .safetensors, .pt/.pth and .onnx ASR models: wrong format '

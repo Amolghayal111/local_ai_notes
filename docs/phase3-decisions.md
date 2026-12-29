@@ -467,3 +467,64 @@ app accordingly, and (b) a Rust FFI integration is built and benchmarked
 against `small-multi` Hindi WER on the target Dimensity 6300 / 6 GB
 device from §6. The in-app info dialog states this rejection plainly so
 users do not import TinyASR files expecting them to work.
+
+### 9.3 `amx-community/TinyASR-GGUF` — also cannot be used (2026-12-29)
+
+The owner asked whether the community GGUF fork changes the verdict.
+Checked on Hugging Face 2026-12-29 (revision
+`56a6230b4e486b5cd00caff028644a8051bc3992`, tags `audio.cpp`, `gguf`,
+`zipformer`, `license:gpl-3.0`):
+
+- **What it is:** GGUF conversions (`architecture: audiocpp`, family
+  `tinyasr`) of 12 of the 38 TinyASR Zipformer packs, for the
+  **audio.cpp** runtime (Apache-2.0; support landed on its `main`
+  branch 2026-12-26 — no release yet, build from source). The other
+  26 packs use a different encoder (Zapformer) and are unsupported.
+- **English:** `tinyasr-en-es-it-pt-q4_0.gguf` (English/Spanish/
+  Italian/Portuguese; other English packs: `en-fa`, `en-km`,
+  `en-ru-uk`). **Hindi:** `tinyasr-hi-mr-ur-q4_0.gguf` (Hindi/Marathi/
+  Urdu). **Multilingual:** no single all-language file — each pack
+  covers 1–4 languages and the language must be passed explicitly,
+  so Hindi+English together would need both packs installed.
+- **Why it still cannot run here:** (1) the GGUF weights are explicitly
+  **GPL-3.0** ("The weights are under GPL-3.0 … and so are these GGUF
+  files"), blocked by the permissive-only policy; (2) `.gguf` is only
+  the container — the tensors are Zipformer transducer weights for
+  audio.cpp, not Whisper-architecture weights, so whisper.cpp (our
+  `WhisperEngine`) cannot load them no matter the extension;
+  (3) audio.cpp has no Flutter/Android binding and no stable release,
+  so using it would mean porting a C++ runtime via FFI in addition to
+  the license change. The conversion changes nothing about the
+  upstream model, so the §9.2 revisit conditions apply unchanged.
+
+### 9.4 Emulator verification of §9.1–9.3 (2026-12-29)
+
+`Medium_Phone` (x86_64) emulator, debug APK (`install -r`, existing
+data preserved), driven over adb with screenshots (see `build.md`
+post-Phase-3 update for the artifact list):
+
+- Voice tab: model card shows the persisted/re-imported Tiny English
+  plus the can/cannot line; top-right info button on Voice **and** on
+  the Models page opens the dialog (`.gguf` wording included).
+- Models page: side-by-side Import/URL selector switches both ways;
+  URL mode shows official Download buttons + the custom-URL card;
+  Import mode shows Import buttons and the rejection hint.
+- **Real import:** deleted Tiny English in-app, picked the exact
+  catalogue file from Downloads via the system picker → Installed at
+  exactly 77,704,715 bytes (SHA-256 verified on device). **Wrong file**
+  (Tiny file for Base English) → mismatch message, nothing installed,
+  no staging leftovers. **Custom URL:** an `http://` link is refused
+  in the UI ("Paste a full HTTPS link") before any network use.
+- Recording via tap-toggle worked; stopping produced the expected
+  graceful `modelUnavailable` notice on x86_64 (arm-only plugin libs),
+  app alive, no audio files anywhere in app data, logcat clean.
+- **Picker cache finding:** the picker leaves a copy of every picked
+  file under `cache/file_picker/<uuid>/`. Import now deletes that copy
+  after each attempt (never files outside the app cache). The first
+  version failed silently because the plugin reports
+  `/data/data/<pkg>/cache/...` while path_provider reports
+  `/data/user/0/<pkg>/cache/...`; `_normalizeAndroidDataRoot` unifies
+  the alias, and a repeat on-device import confirmed the copy is gone
+  while the user's Downloads original is untouched. Still unverified
+  (unchanged): real-speech accuracy, airplane-mode end-to-end, the
+  Dimensity/Hindi benchmark, and iOS — all need physical hardware.
