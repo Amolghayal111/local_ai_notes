@@ -33,10 +33,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   /// Developer/help links (GitHub). External browser only; failures are
   /// reported in-app and never logged with the URL.
-  static const String _developerProfileUrl = 'https://github.com/Amolghayal111';
-  // Help opens the public profile: the repo itself is private, so its
-  // issues page 404s for signed-out browsers.
-  static const String _developerHelpUrl = _developerProfileUrl;
+  // Help opens repo issues (public repo); failures never log the URL.
+  static const String _developerHelpUrl =
+      'https://github.com/Amolghayal111/local_ai_notes/issues';
   static const String _developerRepoUrl =
       'https://github.com/Amolghayal111/local_ai_notes';
 

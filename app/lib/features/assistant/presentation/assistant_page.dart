@@ -1471,12 +1471,17 @@ class _ModelOptionCard extends StatelessWidget {
                   const StatusPill(label: 'Installed', tone: StatusTone.accent)
                 else if (!fits && state.totalMemoryBytes != null)
                   const StatusPill(label: 'Too big for this phone')
+                else if (spec.id == LocalModelCatalog.intentModel.id)
+                  const StatusPill(
+                    label: 'Primary for notes',
+                    tone: StatusTone.accent,
+                  )
                 else if (recommended)
                   const StatusPill(
                     label: 'Best for your phone',
                     tone: StatusTone.accent,
                   )
-                else if (spec.id == LocalModelCatalog.intentModel.id)
+                else if (spec.id == LocalModelCatalog.qwen3_06b.id)
                   const StatusPill(label: 'Fastest'),
               ],
             ),

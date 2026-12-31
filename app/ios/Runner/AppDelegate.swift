@@ -1,3 +1,4 @@
+import AudioToolbox
 import Flutter
 import UIKit
 
@@ -20,6 +21,16 @@ import UIKit
       channel.setMethodCallHandler { call, result in
         if call.method == "getTotalMemoryBytes" {
           result(NSNumber(value: ProcessInfo.processInfo.physicalMemory))
+        } else if call.method == "vibrateShort" {
+          UIImpactFeedbackGenerator(style: .light).impactOccurred()
+          result(nil)
+        } else if call.method == "playCompletionFeedback" {
+          // iOS exposes no public ringer-mode API, so completion always
+          // vibrates + plays a short system sound here (documented
+          // limitation; Android honors silent/vibrate/normal).
+          UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+          AudioServicesPlaySystemSound(1007)
+          result(nil)
         } else {
           result(FlutterMethodNotImplemented)
         }

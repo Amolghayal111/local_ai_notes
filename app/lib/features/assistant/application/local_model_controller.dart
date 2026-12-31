@@ -160,6 +160,7 @@ class LocalModelController extends Notifier<LocalModelState> {
         installedIds: Set.unmodifiable({...state.installedIds, spec.id}),
         clearError: true,
       );
+      unawaited(ref.read(completionFeedbackProvider).playCompletion());
       logger.info('ai.local_model_download', {
         'feature': 'local_model',
         'mode': spec.id,
@@ -239,6 +240,7 @@ class LocalModelController extends Notifier<LocalModelState> {
           }
           _subscription = null;
           _activeSpec = null;
+          unawaited(ref.read(completionFeedbackProvider).playCompletion());
           state = state.copyWith(
             status: LocalModelStatus.installed,
             activeModelId: spec.id,

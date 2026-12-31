@@ -208,7 +208,7 @@ void main() {
         LocalModelStatus.gateBlocked,
       );
 
-      await notifier.downloadModel(LocalModelCatalog.intentModel);
+      await notifier.downloadModel(LocalModelCatalog.qwen3_06b);
       expect(store.downloadCalls, 1);
       store.completeDownload();
       await _flush();

@@ -215,6 +215,7 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
       entries: Map.unmodifiable(next),
       selectedModelId: keepSelected ? selected : modelId,
     );
+    unawaited(ref.read(completionFeedbackProvider).playCompletion());
     ref.read(appLoggerProvider).info('voice.model_import', {
       'feature': 'voice',
       'mode': modelId,
@@ -439,6 +440,7 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
       entries: Map.unmodifiable(next),
       selectedModelId: keepSelected ? selected : modelId,
     );
+    unawaited(ref.read(completionFeedbackProvider).playCompletion());
     ref.read(appLoggerProvider).info('voice.model_download', {
       'feature': 'voice',
       'mode': modelId,

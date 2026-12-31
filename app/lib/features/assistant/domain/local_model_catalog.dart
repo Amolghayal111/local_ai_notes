@@ -50,14 +50,37 @@ class LocalModelSpec {
       : '${(sizeBytes / 1048576).toStringAsFixed(1)} MB';
 }
 
-/// Downloadable intent-model candidates, ordered smallest/fastest first.
+/// The single shipped intent-model candidate.
 abstract final class LocalModelCatalog {
   /// Minimum total device RAM for any intent model (nominal 6 GB class;
   /// reported totals are slightly below nominal).
   static const int minTotalMemoryBytes = 5000000000;
 
-  /// Qwen3-0.6B Q4_K_M GGUF (Apache-2.0) — the default/fastest model.
+  /// PRIMARY chat model: Notesmith-Lite-1.7B Q4_K_M GGUF, fine-tuned for
+  /// structured notes (summary, topics, decisions, action items). Base
+  /// model license is the LFM Open License v1.0 (Liquid AI; see
+  /// THIRD_PARTY_NOTICES). Pinned HF revision verified 2026-12-31.
   static const LocalModelSpec intentModel = LocalModelSpec(
+    id: 'notesmith-lite-1.7b-q4',
+    displayName: 'Notesmith Lite 1.7B (Q4) — primary',
+    fileName: 'Notesmith-Lite-1.7B-Q4_K_M.gguf',
+    url:
+        'https://huggingface.co/JayKayDude/Notesmith-Lite-1.7B-GGUF/resolve/'
+        'd79b7278e640c3fe41881b66a60104fcc2bd9e1e/'
+        'Notesmith-Lite-1.7B-Q4_K_M.gguf',
+    sha256: 'c78b915d35c66828e4cb52f23fddf80c7c338c7acca9b462adbad935f5b2034a',
+    sizeBytes: 1099627776,
+    sourceName: 'JayKayDude/Notesmith-Lite-1.7B-GGUF',
+    sourceRevision: 'd79b7278e640c3fe41881b66a60104fcc2bd9e1e',
+    licenseLabel: 'LFM Open License v1.0',
+    description:
+        'Primary for notes: structured summaries, decisions, action items. '
+        'Needs 6 GB+ RAM detected.',
+    minRamBytes: 6000000000,
+  );
+
+  /// Qwen3-0.6B Q4_K_M GGUF (Apache-2.0) — the fastest/lightest model.
+  static const LocalModelSpec qwen3_06b = LocalModelSpec(
     id: 'qwen3-0.6b-q4',
     displayName: 'Qwen3 0.6B (Q4)',
     fileName: 'Qwen3-0.6B-Q4_K_M.gguf',
@@ -124,8 +147,9 @@ abstract final class LocalModelCatalog {
     minRamBytes: minTotalMemoryBytes,
   );
 
-  /// All pinned catalog models, smallest first.
+  /// All pinned catalog models, smallest first (primary included).
   static const List<LocalModelSpec> models = [
+    qwen3_06b,
     intentModel,
     qwen25_15b,
     qwen3_17b,

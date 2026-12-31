@@ -442,6 +442,18 @@
 
 ---
 
+### Update (2026-12-31) — Tab haptics + ringer-aware completion feedback, Notesmith primary chat model, public repo + root README
+
+- **Tab vibration:** every bottom-navigation tap (Notes/Voice/Assistant/Settings) fires a 20 ms haptic via the `local_ai_notes/device` channel (`vibrateShort`).
+- **Completion feedback:** when a speech model finishes downloading/importing, transcription returns a transcript, a chat model finishes downloading/importing, or intent/summary generation returns a result, the app plays a 70 ms vibration + short notification “ting” — **ringer-aware natively on Android** (silent → nothing, vibrate → vibration only, normal → vibration + ting). iOS always vibrates + plays a system sound (no public ringer-mode API; documented limitation). Wired in `AppShell`, `VoiceSessionController`, `VoiceModelsController`, `LocalModelController`, and `LlamaIntentService`; covered by fake-feedback widget tests.
+- **Notesmith is now the primary chat model:** `JayKayDude/Notesmith-Lite-1.7B-GGUF` Q4_K_M (1,099,627,776 B, SHA-256 `c78b915d…`, rev `d79b7278…`, LFM Open License v1.0) is `LocalModelCatalog.intentModel` (default download, “Primary for notes” badge, ≥6 GB tier); Qwen3-0.6B stays as the fastest tier. **Verified on the real phone:** downloaded on-device (exact size + SHA-256 on device), llamadart loads the LFM3 GGUF, and “summarize Clinic reminder” returned an AI summary via Notesmith (screenshot `phone_notesmith_summary.png`); no `ai.summarize_failed` logs.
+- **Roadmap models section:** both roadmap copies now carry the owner-researched candidate tables (notes-specialized: Notesmith, slim-summary-tiny, SummLlama3.2-3B, Llama-Chat-Summary-3.2-3B, llama32-1b-xsum-summarizer, Falconsai/text_summarization; general: Qwen3 1.7B, Gemma 3 1B, Llama 3.2 1B, LFM2.5 1.2B, SmolLM2 1.7B, Qwen3.5 0.8B, Qwen2.5 1.5B, LFM2 700M, Qwen2.5 0.5B, Gemma 2 2B) with a verify-before-adopt policy (pinned revision/size/SHA/license per catalog entry).
+- **Repo is now public** (`gh repo edit --visibility public`, verified PUBLIC): the Settings Help button now opens repo issues (previously the public profile, because private-repo issues 404 signed-out — found on device).
+- **Root `README.md`** added: app overview, feature tour, screenshots (`artifacts/phone_*.png`, `phase3_*`), model/privacy tables, build commands and flags, phase status, license pointers.
+- **Tests:** 233 total passed, `flutter analyze` clean. On-device tab haptics ran without channel errors in logcat; completion ting/vibration is native-side (ringer-mode logic in `MainActivity.kt`) and cannot be heard remotely — path exercised by the Notesmith download + summary completions above. Wi-Fi was re-enabled for the download test and restored off afterwards; the Notesmith model remains on the device.
+
+---
+
 ## Repository & Commit Log
 
 - **Remote:** `https://github.com/Amolghayal111/local_ai_notes.git` (private, default branch `main`, owner `Amolghayal111`).

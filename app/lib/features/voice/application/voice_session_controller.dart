@@ -400,6 +400,7 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
         transcriptRevision: _transcriptRevision,
         noticeRevision: _noticeRevision,
       );
+      unawaited(ref.read(completionFeedbackProvider).playCompletion());
       logger.info('voice.transcribe', {
         'feature': 'voice',
         'mode': model.id,

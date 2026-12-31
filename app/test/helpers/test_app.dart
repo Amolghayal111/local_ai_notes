@@ -5,6 +5,7 @@ import 'package:local_ai_notes/core/config/app_config.dart';
 import 'package:local_ai_notes/core/config/feature_flags.dart';
 import 'package:local_ai_notes/core/logging/app_logger.dart';
 import 'package:local_ai_notes/core/providers/app_providers.dart';
+import 'package:local_ai_notes/core/services/completion_feedback.dart';
 import 'package:local_ai_notes/core/services/phone_dialer.dart';
 import 'package:local_ai_notes/data/db/app_database.dart';
 import 'package:local_ai_notes/data/providers/notes_providers.dart';
@@ -88,6 +89,7 @@ Future<TestHarness> pumpTestApp(
   LocalModelStore? localModelStore,
   IntentModelService? intentService,
   LocalModelFilePicker? localModelPicker,
+  CompletionFeedback? completionFeedback,
 }) async {
   final h = harness ?? createTestHarness();
   await tester.pumpWidget(
@@ -122,6 +124,9 @@ Future<TestHarness> pumpTestApp(
           intentModelServiceProvider.overrideWith((ref) async => intentService),
         if (localModelPicker != null)
           localModelFilePickerProvider.overrideWithValue(localModelPicker),
+        completionFeedbackProvider.overrideWithValue(
+          completionFeedback ?? FakeCompletionFeedback(),
+        ),
       ],
       child: const LocalAiNotesApp(),
     ),

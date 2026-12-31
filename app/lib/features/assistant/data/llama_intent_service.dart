@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:llamadart/llamadart.dart';
 
 import '../../../core/logging/app_logger.dart';
+import '../../../core/services/completion_feedback.dart';
 import '../../../domain/assistant/assistant_action.dart';
 import '../domain/intent_model_service.dart';
 
@@ -16,8 +17,12 @@ import '../domain/intent_model_service.dart';
 /// so the deterministic rule/FAQ router remains the fallback. No logger
 /// is involved: user text and model output never leave this class.
 class LlamaIntentService implements IntentModelService {
-  LlamaIntentService(this._modelPath, {Duration? timeout, this.logger})
-    : _timeout = timeout ?? const Duration(seconds: 30);
+  LlamaIntentService(
+    this._modelPath, {
+    Duration? timeout,
+    this.logger,
+    this.feedback,
+  }) : _timeout = timeout ?? const Duration(seconds: 30);
 
   final String _modelPath;
   final Duration _timeout;
@@ -25,6 +30,9 @@ class LlamaIntentService implements IntentModelService {
   /// Optional privacy-safe logger: only exception runtime types and
   /// fixed metadata are recorded, never prompts/user text/model output.
   final AppLogger? logger;
+
+  /// Optional completion feedback (vibration/ting when work finishes).
+  final CompletionFeedback? feedback;
 
   LlamaEngine? _engine;
   Future<LlamaEngine>? _loading;
@@ -127,7 +135,11 @@ class LlamaIntentService implements IntentModelService {
       if (_disposed) {
         return null;
       }
-      return _actionFrom(json);
+      final action = _actionFrom(json);
+      if (action != null) {
+        unawaited(feedback?.playCompletion() ?? Future<void>.value());
+      }
+      return action;
     } catch (error, stackTrace) {
       // Load/generation/timeout/schema failures all mean "no proposal".
       logger?.error(
@@ -181,6 +193,9 @@ class LlamaIntentService implements IntentModelService {
         return null;
       }
       final output = summary.trim();
+      if (output.isNotEmpty) {
+        unawaited(feedback?.playCompletion() ?? Future<void>.value());
+      }
       return output.isEmpty ? null : output;
     } catch (error, stackTrace) {
       // Any failure falls back to the extractive summarizer.

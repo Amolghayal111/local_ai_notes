@@ -32,6 +32,43 @@ Future<void> _scrollSheetTo(
 }
 
 void main() {
+  testWidgets('bottom tab taps vibrate and model completion notifies', (
+    tester,
+  ) async {
+    final feedback = FakeCompletionFeedback();
+    final store = FakeLocalModelStore();
+    await pumpTestApp(
+      tester,
+      features: const FeatureFlags(localModel: true),
+      deviceMemory: FakeDeviceMemoryProvider(8000000000),
+      localModelStore: store,
+      completionFeedback: feedback,
+    );
+
+    await tester.tap(find.text('Assistant'));
+    await tester.pumpAndSettle();
+    expect(feedback.tabTapCalls, 1);
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(feedback.tabTapCalls, 2);
+
+    // Download completion in the chat sheet pings exactly once.
+    await tester.tap(find.text('Assistant'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('assistant_model_button')));
+    await tester.pumpAndSettle();
+    final download = find.byKey(
+      const ValueKey('assistant_model_download_qwen3-0.6b-q4'),
+    );
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    expect(feedback.completionCalls, 0);
+    store.completeDownload();
+    await tester.pumpAndSettle();
+    expect(feedback.completionCalls, 1);
+  });
+
   testWidgets('suggestion chips hide after ten seconds', (tester) async {
     await pumpTestApp(tester);
     await _openAssistant(tester);

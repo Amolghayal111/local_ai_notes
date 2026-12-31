@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:local_ai_notes/domain/assistant/assistant_action.dart';
+import 'package:local_ai_notes/core/services/completion_feedback.dart';
 import 'package:local_ai_notes/features/assistant/data/device_memory.dart';
 import 'package:local_ai_notes/features/assistant/data/local_model_store.dart';
 import 'package:local_ai_notes/features/assistant/domain/intent_model_service.dart';
@@ -194,6 +195,22 @@ class FakeIntentModelService implements IntentModelService {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// Records feedback calls instead of touching real haptics/audio.
+class FakeCompletionFeedback implements CompletionFeedback {
+  int tabTapCalls = 0;
+  int completionCalls = 0;
+
+  @override
+  Future<void> playTabTap() async {
+    tabTapCalls++;
+  }
+
+  @override
+  Future<void> playCompletion() async {
+    completionCalls++;
+  }
 }
 
 /// [LocalModelFilePicker] returning a scripted picked path (or `null`).

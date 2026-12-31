@@ -169,6 +169,36 @@ app/lib/
 **Exit:** no OOM/crash in normal flows; fallback works.
 **Status:** Implemented 2026-12-31. Semantic matching is a local TF-IDF + fuzzy-token index (no download, works for typos/joined words/Devanagari) behind FTS/keyword scoring in notes search, FAQ matching, and assistant note lookup. The intent model (Qwen3-0.6B Q4_K_M GGUF, Apache-2.0, 396,705,472 B, SHA-256 pinned) runs via `llamadart 0.38.0` (MIT), is downloaded only on explicit tap in Settings, is RAM-gated to 6 GB-class devices (>= 5 GB detected), returns only schema-validated id-free actions through the existing confirmation flow, and falls back to rules/FAQ on any failure. `FEATURE_LOCAL_MODEL` defaults on (opt out with `=false`); 4 GB devices get semantic search only, so the model cannot OOM them. Verified by automated tests (212 total) and emulator smoke (2 GB emulator correctly shows the gate; typo semantic search works); real 6 GB device latency/memory/quality, iOS, and the Dimensity-6300-class benchmark remain pending. Details in `AI_Notes1/docs/phase4-decisions.md` and `AI_Notes1/build.md`.
 
+#### Candidate on-device models researched 2026-12-31
+
+Owner-researched shortlist for notes/chat on ~1.5 GB active RAM (all GGUF Q4 unless noted). Verify exact repo, size, SHA-256, and license on Hugging Face before adding any row to the shipped catalog in `local_model_catalog.dart`. **Adopted as primary chat model:** Notesmith-Lite-1.7B (see Phase 4 update).
+
+Notes-specialized:
+| Model | Size (Q4) | What it does |
+|---|---|---|
+| JayKayDude/Notesmith-Lite-1.7B | ~1.1 GB GGUF Q4_K_M | Fine-tuned for structured notes: short summary, topic sections, decisions, action items; voice memos/conversations/lectures; ~5,000 training examples incl. note updates/edits/classification. **Primary chat model (adopted).** |
+| llmware/slim-summary-tiny | 1.1B (~700 MB) | Structured summary points as function calls |
+| DISLab/SummLlama3.2-3B | 3B (~1.8 GB) | DPO summarizer, 100K+ examples, 7 domains |
+| prithivMLmods/Llama-Chat-Summary-3.2-3B | 3B (~1.8 GB) | Context-aware long conversation/text summaries |
+| evanto/llama32-1b-xsum-summarizer | 1B + LoRA (~700 MB) | Compact paragraph summaries |
+| Falconsai/text_summarization | T5-small 60M | Tiny fast extractive-style summaries (not GGUF chat; would need a different runtime) |
+
+General small models:
+| # | Model | Size (Q4) | Best for | Notes |
+|---|---|---|---|---|
+| 1 | Qwen3 1.7B | ~1.1 GB | Best overall quality | In catalog |
+| 2 | Gemma 3 1B | ~720 MB | Lightest "good enough" | Fast short outputs, quick notes |
+| 3 | Llama 3.2 1B | ~800 MB | Long context | 128K context (needs ctx > 2048 in app) |
+| 4 | LFM2.5 1.2B | ~700–900 MB | Fastest on CPU | ~70 tok/s on Snapdragon (claimed) |
+| 5 | SmolLM2 1.7B | ~1.1 GB | Quality per MB | Beats Llama 3.2 1B (claimed) |
+| 6 | Qwen3.5 0.8B | ~810 MB | Tiny + multimodal | 256K context, vision variant exists |
+| 7 | Qwen2.5 1.5B | ~1.0 GB | Multilingual | Good Hindi/English mixed notes; in catalog |
+| 8 | LFM2 700M | ~300–500 MB | Ultra-light | Basic summarization on 3 GB phones |
+| 9 | Qwen2.5 0.5B | ~300 MB | Smallest usable | Keyword extraction, short rewrites |
+| 10 | Gemma 2 2B | ~1.6 GB | Borderline max | Only with short context (≤2K) |
+
+Catalog policy: pinned revision + exact size + SHA-256 + recorded license for every downloadable model; RAM tiers are minimum *detected* RAM (5 GB fastest tier, 6 GB primary/large tier). Already shipped: Notesmith-Lite-1.7B Q4_K_M (primary, LFM Open License v1.0), Qwen3-0.6B Q4_K_M, Qwen2.5-1.5B-Instruct Q4_K_M, Qwen3-1.7B Q4_K_M (Apache-2.0). Custom user GGUFs via Import/URL are magic-verified only.
+
 ### Phase 5 — Cloud AI Gateway (V1)
 - [ ] FastAPI backend: auth, rate limits, credits, provider routing.
 - [ ] PII redaction + short-TTL rehydrate + redacted logs.

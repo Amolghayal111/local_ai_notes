@@ -97,7 +97,11 @@ final intentModelServiceProvider = FutureProvider<IntentModelService?>((
   if (path == null) {
     return null;
   }
-  final service = LlamaIntentService(path, logger: ref.read(appLoggerProvider));
+  final service = LlamaIntentService(
+    path,
+    logger: ref.read(appLoggerProvider),
+    feedback: ref.read(completionFeedbackProvider),
+  );
   ref.onDispose(() => unawaited(service.dispose()));
   return service;
 });
