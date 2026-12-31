@@ -41,8 +41,25 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
+  /// Suggestion chips are shown only for the first 10 seconds after the
+  /// Assistant page appears, then hidden to keep chat clean.
+  static const Duration _suggestionsVisibleFor = Duration(seconds: 10);
+  bool _showSuggestions = true;
+  Timer? _suggestionsTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _suggestionsTimer = Timer(_suggestionsVisibleFor, () {
+      if (mounted) {
+        setState(() => _showSuggestions = false);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _suggestionsTimer?.cancel();
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -110,7 +127,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => const _AssistantModelSheet(),
+      builder: (_) => const AssistantModelSheet(),
     );
   }
 
@@ -218,11 +235,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                 enabled: !state.busy,
                 onUndo: () => controller.undoLastDelete(),
               ),
-            _SuggestionStrip(
-              suggestions: _suggestions,
-              enabled: !state.busy,
-              onSelected: (text) => _send(text),
-            ),
+            if (_showSuggestions)
+              _SuggestionStrip(
+                suggestions: _suggestions,
+                enabled: !state.busy,
+                onSelected: (text) => _send(text),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
               child: Row(
@@ -1016,8 +1034,8 @@ String _modelErrorText(LocalModelError? error) => switch (error) {
 
 /// Assistant AI-model sheet: RAM-recommended downloadable models, the
 /// active model, plus Import / URL options for any other GGUF.
-class _AssistantModelSheet extends ConsumerWidget {
-  const _AssistantModelSheet();
+class AssistantModelSheet extends ConsumerWidget {
+  const AssistantModelSheet({super.key});
 
   Future<void> _importFromStorage(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);

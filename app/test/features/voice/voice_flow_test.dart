@@ -101,13 +101,13 @@ void main() {
 
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      await _scrollSettingsTo(tester, find.text('On-device models'));
+      await _scrollSettingsTo(tester, find.text('Speech model'));
 
-      expect(find.text('On-device models'), findsOneWidget);
+      expect(find.text('Speech model'), findsOneWidget);
       expect(find.text('Soon'), findsOneWidget);
       expect(find.byKey(const ValueKey('on_device_models_tile')), findsNothing);
       final tile = tester.widget<ListTile>(
-        find.widgetWithText(ListTile, 'On-device models'),
+        find.widgetWithText(ListTile, 'Speech model'),
       );
       expect(tile.enabled, isFalse);
       expect(tile.onTap, isNull);

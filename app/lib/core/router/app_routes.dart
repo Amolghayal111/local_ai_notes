@@ -12,6 +12,9 @@ abstract final class AppRoutes {
   /// Phase 3 lazy speech model download manager.
   static const String models = '/settings/models';
 
+  /// Phase 4 chat/LLM model manager (download, import, URL).
+  static const String chatModels = '/settings/chat-models';
+
   /// Path for an existing note in the editor.
   static String noteEditor(String noteId) => '/note/$noteId';
 }

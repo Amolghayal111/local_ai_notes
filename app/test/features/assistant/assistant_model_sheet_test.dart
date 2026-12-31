@@ -32,6 +32,25 @@ Future<void> _scrollSheetTo(
 }
 
 void main() {
+  testWidgets('suggestion chips hide after ten seconds', (tester) async {
+    await pumpTestApp(tester);
+    await _openAssistant(tester);
+
+    expect(
+      find.byKey(const ValueKey('assistant_suggestion_0')),
+      findsOneWidget,
+    );
+    expect(find.text('Is my data private?'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('assistant_suggestion_0')), findsNothing);
+    expect(find.text('Is my data private?'), findsNothing);
+    // The chat input stays available after the chips hide.
+    expect(find.byKey(const ValueKey('assistant_input_field')), findsOneWidget);
+  });
+
   testWidgets('FAQ button opens saved questions and answers only', (
     tester,
   ) async {

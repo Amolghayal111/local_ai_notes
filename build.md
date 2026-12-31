@@ -431,6 +431,17 @@
 
 ---
 
+### Update (2026-12-31) — Settings stacked model pages, 10-second Assistant suggestions, developer card (real-phone verified)
+
+- **Settings → Models & downloads** now stacks **Speech model** (`/settings/models`, unchanged voice manager) directly above **Chat model** (`/settings/chat-models`, new `ChatModelsPage` reusing `AssistantModelSheet` as a full page). The old inline intent-model tile in the AI & voice card was removed (one manager, two entry points: Assistant sheet + Settings page).
+- **Assistant suggestion chips** (Help / Is my data private? / Create note… / backing-up tip) now show only for the first **10 seconds** after the Assistant page appears, then hide (`_suggestionsVisibleFor` timer; input unaffected).
+- **Developer card** (Settings, below About): `@Amolghayal111`, `github.com/Amolghayal111`, app name/version/info, **Help · Contact developer** button (opens the public GitHub profile in the browser — the repo is private, so its issues page 404s signed-out; verified on device) and **GitHub repository** button. Links open externally via `url_launcher` with in-app failure notice; URLs are never logged.
+- **Tests:** 232 total passed (suggestions-hide, stacked-tiles/chat-page flow, developer card/help tap safety, retitled Speech tile flows), `flutter analyze` clean.
+- **Real-phone verification (`d4a1481a`):** Settings shows Speech model above Chat model above About/Developer; Chat model page opens with the full manager (7.7 GB detected); Help button opened the public GitHub profile in Chrome (no 404); suggestion chips visible immediately on Assistant and gone after 10 s. Screenshots: `phone_settings_models.png`, `phone_chat_model_page.png`, `phone_developer_card.png`, `phone_suggestions_before.png`, `phone_suggestions_after.png`.
+- Note: when checked, the previously downloaded Qwen3-0.6B file was no longer present in `files/llm_models/` (only a 7 KB `.part` dated 18:04 remained) — consistent with the model having been deleted during manual exploration between sessions; the chat page correctly showed Download again. No re-download was performed.
+
+---
+
 ## Repository & Commit Log
 
 - **Remote:** `https://github.com/Amolghayal111/local_ai_notes.git` (private, default branch `main`, owner `Amolghayal111`).
