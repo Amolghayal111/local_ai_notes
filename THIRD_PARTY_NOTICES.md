@@ -113,8 +113,14 @@ Face, verifies size + SHA-256, and stores the file in app-private
 | File | Size (bytes) | SHA-256 | Use |
 |---|---|---|---|
 | `Qwen3-0.6B-Q4_K_M.gguf` | 396,705,472 | `ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a` | Optional on-device intent proposals (schema-validated, confirm-before-execute) |
+| `qwen2.5-1.5b-instruct-q4_k_m.gguf` | 1,117,320,736 | `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e` | Optional stronger model (6 GB+ RAM tier), rev `91cad51170dc346986eccefdc2dd33a9da36ead9`, `Qwen/Qwen2.5-1.5B-Instruct-GGUF`, Apache-2.0 |
+| `Qwen3-1.7B-Q4_K_M.gguf` | 1,107,409,472 | `b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897` | Optional strongest catalog model (6 GB+ RAM tier), rev `d7f544eead698dbd1f15126ef60b45a1e1933222`, `unsloth/Qwen3-1.7B-GGUF`, Apache-2.0 |
 
 Size/SHA-256 re-verified against the Hugging Face tree API on 2026-12-31.
+The Assistant model sheet also accepts a user-imported or HTTPS-URL GGUF
+chat model (`custom-model.gguf`); those files carry no pinned checksum and
+are verified by GGUF magic bytes only — license/source are the user's
+responsibility.
 
 ## Development-only dependencies (not shipped in the app)
 

@@ -111,3 +111,37 @@ stay off.
 - The x86_64 emulator has 2 GB RAM, so the gate correctly blocks there:
   emulator verification covers the gate-blocked UI, semantic search, and
   fallback paths, not real model inference.
+
+## 6. Update (2026-12-31): Assistant FAQ button, model sheet, catalog tiers, model summaries
+
+- **FAQ button (top of Assistant):** a small `?` button opens a dialog
+  listing only the bundled saved questions; tapping a question expands its
+  saved answer. No chat/network involved (`faq_item_<id>` tiles).
+- **Model button/sheet (top of Assistant):** shows detected RAM, the
+  active model, and RAM-tiered recommendations — Qwen3-0.6B Q4 (fastest,
+  ≥5 GB detected), Qwen2.5-1.5B-Instruct Q4 and Qwen3-1.7B Q4 (≥6 GB
+  detected; largest fitting badged "Best for your phone"). Catalog picks
+  were re-verified against the HF tree API on 2026-12-31 (sizes/SHA-256/
+  Apache-2.0 in `LocalModelCatalog` + `THIRD_PARTY_NOTICES.md`). The app
+  itself stays offline, so the catalog is a dated curated snapshot rather
+  than a live daily fetch.
+- **Import / via URL:** the sheet also offers "Import from storage"
+  (system picker, `.gguf` only) and "Download via URL" (HTTPS only) into a
+  `custom-model.gguf` slot. Custom files have no pinned checksum; they are
+  verified by GGUF magic bytes (>1 MB) before use, picker cache copies are
+  deleted after import, and the "Which models work?" dialog lists what
+  works (llama.cpp chat GGUF, Q4_K_M sweet spot, fits RAM with headroom)
+  and what does not (whisper `.bin`, `.safetensors`/`.onnx`, embedding/
+  vision/audio GGUFs, oversized models).
+- **Model-powered summaries:** `IntentModelService.summarize(text)` runs
+  fully on-device (note text capped at 6,000 chars, never logged). The
+  summarize command and model-proposed `summarize_note` actions prefer the
+  model summary ("AI summary … (on-device model)") and fall back to the
+  extractive summarizer on any failure. Other note help routes through the
+  existing validated actions (create/search/open/dial/summarize).
+- **Verification:** widget tests cover the FAQ dialog, sheet badges,
+  catalog download, import, URL validation, info dialog, and low-RAM
+  disabled states; controller tests cover per-model RAM gates and the
+  invalid-model error; store tests cover custom GGUF verification. Real
+  phone (`d4a1481a`, CPH2707, arm64, ~7.7 GB detected) smoke: see
+  `build.md` post-Phase-4 update.

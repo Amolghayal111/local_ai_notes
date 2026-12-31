@@ -617,8 +617,8 @@ class _LocalModelTile extends ConsumerWidget {
                   '(5 GB+ detected). Smart search still works offline.',
       LocalModelStatus.notDownloaded =>
         '${spec.displayName} · ${_formatMb(spec.sizeBytes)} · '
-            'License: ${LocalModelSpec.licenseLabel} · '
-            'Source: ${LocalModelSpec.sourceName}. Downloaded only when '
+            'License: ${spec.licenseLabel} · '
+            'Source: ${spec.sourceName}. Downloaded only when '
             'you tap Download, then verified by SHA-256.',
       LocalModelStatus.downloading =>
         'Downloading… ${state.percent}% · '

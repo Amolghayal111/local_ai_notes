@@ -88,14 +88,20 @@ for the Phase 4 semantic/intent-model decisions and pending verifications.
   ("How do I bakup my notes?"), and helps the assistant resolve note names
   with typos. Works offline and for Hindi/Devanagari text.
 - **Optional on-device intent model (Phase 4):** Settings → *On-device
-  intent model* (only with `FEATURE_LOCAL_MODEL`, on by default). On
-  6 GB-class phones (5 GB+ detected RAM) you can explicitly download the
-  Qwen3-0.6B Q4 intent model (378 MB, Apache-2.0, SHA-256 verified); on
-  smaller phones the tile explains the gate and smart search still works.
-  When installed, the model is consulted only after rules and FAQ miss; it
-  may propose one validated `create_note` / `search_notes` /
-  `dial_phone` / `open_screen` action, always shown for your confirmation,
-  and any failure silently falls back to rules/FAQ. Delete it any time.
+  intent model* or the robot button at the top of Assistant (only with
+  `FEATURE_LOCAL_MODEL`, on by default). The Assistant sheet shows your
+  detected RAM and recommends catalog models that fit it — Qwen3 0.6B Q4
+  (378 MB, fastest), Qwen2.5 1.5B Instruct Q4 and Qwen3 1.7B Q4 (6 GB+
+  tier) — each downloadable on tap with SHA-256 verification, plus
+  **Import from storage** and **Download via URL** buttons for any other
+  llama.cpp chat GGUF, and a "Which models work?" info dialog. When a
+  model is installed it runs fully offline: it proposes validated
+  create/search/dial/open/summarize actions (always confirmed before
+  running) and summarizes notes with "AI summary … (on-device model)",
+  falling back to rules/FAQ/extractive summaries on any failure. The `?`
+  button at the top of Assistant opens the saved FAQ questions & answers.
+  On smaller phones the sheet explains the 6 GB-class gate and smart
+  search still works. Delete models any time.
 - `FEATURE_VOICE` and `FEATURE_LOCAL_MODEL` default to `true` (opt out with
   `--dart-define=FEATURE_VOICE=false` / `FEATURE_LOCAL_MODEL=false`);
   `FEATURE_CLOUD_AI` and `FEATURE_SYNC` remain off by default. No model

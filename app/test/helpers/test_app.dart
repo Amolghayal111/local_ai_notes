@@ -13,6 +13,7 @@ import 'package:local_ai_notes/features/assistant/application/assistant_provider
 import 'package:local_ai_notes/features/assistant/data/device_memory.dart';
 import 'package:local_ai_notes/features/assistant/data/local_model_store.dart';
 import 'package:local_ai_notes/features/assistant/domain/intent_model_service.dart';
+import 'package:local_ai_notes/features/assistant/domain/local_model_file_picker.dart';
 import 'package:local_ai_notes/features/voice/application/voice_providers.dart';
 import 'package:local_ai_notes/features/voice/data/voice_model_store.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_model_file_picker.dart';
@@ -86,6 +87,7 @@ Future<TestHarness> pumpTestApp(
   DeviceMemoryProvider? deviceMemory,
   LocalModelStore? localModelStore,
   IntentModelService? intentService,
+  LocalModelFilePicker? localModelPicker,
 }) async {
   final h = harness ?? createTestHarness();
   await tester.pumpWidget(
@@ -118,6 +120,8 @@ Future<TestHarness> pumpTestApp(
         ),
         if (intentService != null)
           intentModelServiceProvider.overrideWith((ref) async => intentService),
+        if (localModelPicker != null)
+          localModelFilePickerProvider.overrideWithValue(localModelPicker),
       ],
       child: const LocalAiNotesApp(),
     ),

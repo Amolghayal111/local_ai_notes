@@ -1,9 +1,14 @@
-/// On-device intent-model metadata (Phase 4).
+/// On-device LLM metadata (Phase 4+).
 ///
-/// The model binary is never bundled. It is downloaded on explicit user
-/// request into app storage, gated by device RAM, and verified by exact
-/// size + SHA-256 before use. Only schema-validated, id-free actions may
-/// come from this model (see `IntentModelService`).
+/// Model binaries are never bundled. Catalog models are downloaded on
+/// explicit user request into app storage, gated by device RAM, and
+/// verified by exact size + SHA-256 before use. A user-supplied "custom"
+/// GGUF (imported file or HTTPS URL) has no pinned checksum; it is checked
+/// only for GGUF magic bytes before use. Only schema-validated, id-free
+/// actions may come from a model (see `IntentModelService`).
+///
+/// The catalog is a curated snapshot checked against Hugging Face on
+/// 2026-12-31 (the app itself works offline and never browses for models).
 class LocalModelSpec {
   const LocalModelSpec({
     required this.id,
@@ -12,38 +17,142 @@ class LocalModelSpec {
     required this.url,
     required this.sha256,
     required this.sizeBytes,
+    required this.sourceName,
+    required this.sourceRevision,
+    required this.licenseLabel,
+    required this.description,
+    required this.minRamBytes,
   });
 
   final String id;
   final String displayName;
   final String fileName;
   final String url;
-  final String sha256;
-  final int sizeBytes;
 
-  static const String sourceName = 'unsloth/Qwen3-0.6B-GGUF';
-  static const String sourceRevision =
-      '50968a4468ef4233ed78cd7c3de230dd1d61a56b';
-  static const String licenseLabel = 'Apache-2.0';
+  /// Pinned SHA-256 (empty for the user-supplied custom model).
+  final String sha256;
+
+  /// Exact catalog size (0 for the custom model, meaning "any size").
+  final int sizeBytes;
+  final String sourceName;
+  final String sourceRevision;
+  final String licenseLabel;
+  final String description;
+
+  /// Minimum detected total RAM for downloading/using this model.
+  final int minRamBytes;
+
+  bool get isCustom => sha256.isEmpty;
+
+  /// Human size like "378.3 MB" / "1.1 GB".
+  String get sizeLabel => sizeBytes >= 1000000000
+      ? '${(sizeBytes / 1000000000).toStringAsFixed(1)} GB'
+      : '${(sizeBytes / 1048576).toStringAsFixed(1)} MB';
 }
 
-/// The single shipped intent-model candidate.
+/// Downloadable intent-model candidates, ordered smallest/fastest first.
 abstract final class LocalModelCatalog {
-  /// Qwen3-0.6B Q4_K_M GGUF (Apache-2.0). Size/SHA-256 are the pinned
-  /// Hugging Face LFS metadata for [LocalModelSpec.sourceRevision]
-  /// (checked 2026-12-29).
+  /// Minimum total device RAM for any intent model (nominal 6 GB class;
+  /// reported totals are slightly below nominal).
+  static const int minTotalMemoryBytes = 5000000000;
+
+  /// Qwen3-0.6B Q4_K_M GGUF (Apache-2.0) — the default/fastest model.
   static const LocalModelSpec intentModel = LocalModelSpec(
     id: 'qwen3-0.6b-q4',
-    displayName: 'Qwen3 0.6B intent model (Q4)',
+    displayName: 'Qwen3 0.6B (Q4)',
     fileName: 'Qwen3-0.6B-Q4_K_M.gguf',
     url:
         'https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/'
         '50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_K_M.gguf',
     sha256: 'ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a',
     sizeBytes: 396705472,
+    sourceName: 'unsloth/Qwen3-0.6B-GGUF',
+    sourceRevision: '50968a4468ef4233ed78cd7c3de230dd1d61a56b',
+    licenseLabel: 'Apache-2.0',
+    description: 'Fastest. Best for intent actions and short summaries.',
+    minRamBytes: minTotalMemoryBytes,
   );
 
-  /// Minimum total device RAM for downloading/using the intent model
-  /// (nominal 6 GB class; reported totals are slightly below nominal).
-  static const int minTotalMemoryBytes = 5000000000;
+  /// Qwen2.5-1.5B-Instruct Q4_K_M GGUF (Apache-2.0, official Qwen repo).
+  static const LocalModelSpec qwen25_15b = LocalModelSpec(
+    id: 'qwen2.5-1.5b-q4',
+    displayName: 'Qwen2.5 1.5B Instruct (Q4)',
+    fileName: 'qwen2.5-1.5b-instruct-q4_k_m.gguf',
+    url:
+        'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/'
+        '91cad51170dc346986eccefdc2dd33a9da36ead9/'
+        'qwen2.5-1.5b-instruct-q4_k_m.gguf',
+    sha256: '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e',
+    sizeBytes: 1117320736,
+    sourceName: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF',
+    sourceRevision: '91cad51170dc346986eccefdc2dd33a9da36ead9',
+    licenseLabel: 'Apache-2.0',
+    description:
+        'Better summaries and answers. Needs about 6 GB+ RAM detected.',
+    minRamBytes: 6000000000,
+  );
+
+  /// Qwen3-1.7B Q4_K_M GGUF (Apache-2.0) — strongest catalog model.
+  static const LocalModelSpec qwen3_17b = LocalModelSpec(
+    id: 'qwen3-1.7b-q4',
+    displayName: 'Qwen3 1.7B (Q4)',
+    fileName: 'Qwen3-1.7B-Q4_K_M.gguf',
+    url:
+        'https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/'
+        'd7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf',
+    sha256: 'b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897',
+    sizeBytes: 1107409472,
+    sourceName: 'unsloth/Qwen3-1.7B-GGUF',
+    sourceRevision: 'd7f544eead698dbd1f15126ef60b45a1e1933222',
+    licenseLabel: 'Apache-2.0',
+    description: 'Strongest summaries/answers here. Needs 6 GB+ RAM detected.',
+    minRamBytes: 6000000000,
+  );
+
+  /// Slot for a user-imported or URL-downloaded GGUF (no pinned checksum).
+  static const LocalModelSpec customModel = LocalModelSpec(
+    id: 'custom',
+    displayName: 'Your GGUF model',
+    fileName: 'custom-model.gguf',
+    url: '',
+    sha256: '',
+    sizeBytes: 0,
+    sourceName: 'Imported / URL',
+    sourceRevision: '',
+    licenseLabel: 'Check the source license',
+    description: 'Any chat GGUF that fits your phone RAM (see info).',
+    minRamBytes: minTotalMemoryBytes,
+  );
+
+  /// All pinned catalog models, smallest first.
+  static const List<LocalModelSpec> models = [
+    intentModel,
+    qwen25_15b,
+    qwen3_17b,
+  ];
+
+  static LocalModelSpec? byId(String id) {
+    for (final model in models) {
+      if (model.id == id) {
+        return model;
+      }
+    }
+    return id == customModel.id ? customModel : null;
+  }
+
+  /// Whether [spec] fits a phone with [ramBytes] total RAM.
+  static bool fitsRam(LocalModelSpec spec, int? ramBytes) =>
+      ramBytes != null && ramBytes >= spec.minRamBytes;
+
+  /// The strongest catalog model that fits [ramBytes], or `null` when even
+  /// the smallest model does not fit (smart search still works then).
+  static LocalModelSpec? recommendedForRam(int? ramBytes) {
+    LocalModelSpec? best;
+    for (final model in models) {
+      if (fitsRam(model, ramBytes)) {
+        best = model;
+      }
+    }
+    return best;
+  }
 }

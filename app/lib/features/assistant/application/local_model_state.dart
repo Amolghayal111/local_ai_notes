@@ -9,9 +9,9 @@ enum LocalModelStatus {
 }
 
 /// User-actionable failure reason for a local-model operation.
-enum LocalModelError { network, checksum, storage, unknown }
+enum LocalModelError { network, checksum, storage, unknown, invalidModel }
 
-/// UI state for the intent-model download card.
+/// UI state for intent-model cards (Settings tile + Assistant sheet).
 class LocalModelState {
   const LocalModelState({
     required this.status,
@@ -19,6 +19,8 @@ class LocalModelState {
     this.totalBytes = 0,
     this.totalMemoryBytes,
     this.error,
+    this.activeModelId,
+    this.installedIds = const {},
   });
 
   static const LocalModelState checking = LocalModelState(
@@ -34,8 +36,15 @@ class LocalModelState {
 
   final LocalModelError? error;
 
+  /// Id of the model currently being downloaded / last installed model.
+  final String? activeModelId;
+
+  /// Catalog/custom ids with a verified file on this device.
+  final Set<String> installedIds;
+
   bool get isDownloading => status == LocalModelStatus.downloading;
   bool get isInstalled => status == LocalModelStatus.installed;
+  bool isModelInstalled(String id) => installedIds.contains(id);
 
   double get fraction {
     if (totalBytes <= 0) {
@@ -54,6 +63,9 @@ class LocalModelState {
     bool clearMemory = false,
     LocalModelError? error,
     bool clearError = false,
+    String? activeModelId,
+    bool clearActive = false,
+    Set<String>? installedIds,
   }) {
     return LocalModelState(
       status: status ?? this.status,
@@ -63,6 +75,8 @@ class LocalModelState {
           ? null
           : totalMemoryBytes ?? this.totalMemoryBytes,
       error: clearError ? null : error ?? this.error,
+      activeModelId: clearActive ? null : activeModelId ?? this.activeModelId,
+      installedIds: installedIds ?? this.installedIds,
     );
   }
 }

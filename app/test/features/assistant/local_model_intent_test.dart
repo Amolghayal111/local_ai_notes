@@ -124,6 +124,55 @@ void main() {
     },
   );
 
+  test('model summary is used for summarize commands when installed', () async {
+    intent.summarizeResult =
+        '- Annual checkup is on Friday\nAction items: Book blood test';
+    await harness.repository.createNote(
+      title: 'Doctor visit',
+      body: 'Annual checkup is on Friday. Book blood test today.',
+    );
+
+    final reply = await buildService().handle('summarize Doctor visit');
+
+    expect(intent.summarizeCalls, 1);
+    expect(reply.kind, AssistantReplyKind.summary);
+    expect(reply.text, contains('AI summary of "Doctor visit"'));
+    expect(reply.text, contains('Annual checkup is on Friday'));
+  });
+
+  test(
+    'model summarize failure falls back to the extractive summary',
+    () async {
+      intent.summarizeError = StateError('engine busy');
+      await harness.repository.createNote(
+        title: 'Doctor visit',
+        body:
+            'Annual checkup with Dr. Patel is on Friday. Bring insurance card.',
+      );
+
+      final reply = await buildService().handle('summarize Doctor visit');
+
+      expect(reply.kind, AssistantReplyKind.summary);
+      expect(reply.text, contains('Quick summary of "Doctor visit"'));
+      expect(reply.text, contains('Annual checkup'));
+    },
+  );
+
+  test('intent summarize_note action resolves its query to a note', () async {
+    intent.result = AssistantAction.summarizeNote(noteId: 'insurance');
+    intent.summarizeResult = '- Bring the insurance card';
+    await harness.repository.createNote(
+      title: 'Doctor visit',
+      body: 'Bring your insurance card and reports.',
+    );
+
+    final reply = await buildService().handle(unmatched);
+
+    expect(reply.kind, AssistantReplyKind.summary);
+    expect(intent.summarizeCalls, 1);
+    expect(reply.text, contains('Bring the insurance card'));
+  });
+
   test(
     'semantic note lookup finds a note despite a typo in the query',
     () async {

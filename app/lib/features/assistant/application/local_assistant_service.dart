@@ -196,10 +196,14 @@ class LocalAssistantService {
       case AssistantActionType.openScreen:
         final screen = action.screen;
         return screen == null ? null : _openScreen(screen);
+      case AssistantActionType.summarizeNote:
+        // Model implementations carry the lookup query in noteId (see
+        // LlamaIntentService); resolve it like a rule-parsed command.
+        final query = action.noteId ?? '';
+        return query.trim().isEmpty ? null : _summarizeNote(query);
       case AssistantActionType.updateNote:
       case AssistantActionType.appendToNote:
       case AssistantActionType.deleteNote:
-      case AssistantActionType.summarizeNote:
         return null;
     }
   }
@@ -379,6 +383,26 @@ class LocalAssistantService {
     }
     final entry = lookup.entries.single;
     AssistantAction.summarizeNote(noteId: entry.note.id).validated();
+    // Prefer the on-device model summary when one is installed; any
+    // failure/empty output falls back to the extractive summary below.
+    // Note content goes only to the local model — never to a logger.
+    final intent = intentService;
+    if (intent != null && entry.note.body.trim().isNotEmpty) {
+      try {
+        final modelSummary = await intent.summarize(entry.note.body);
+        if (modelSummary != null && modelSummary.trim().isNotEmpty) {
+          return AssistantReply(
+            text:
+                'AI summary of "${entry.note.displayTitle}" (on-device model)\n\n'
+                '${modelSummary.trim()}',
+            kind: AssistantReplyKind.summary,
+            notes: [entry],
+          );
+        }
+      } catch (_) {
+        // Fall through to the extractive summary.
+      }
+    }
     final summary = BasicSummarizer.summarize(entry.note.body);
     final hasContent =
         summary.keyPoints.isNotEmpty ||

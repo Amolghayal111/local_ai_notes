@@ -5,6 +5,7 @@ import 'package:local_ai_notes/features/assistant/data/device_memory.dart';
 import 'package:local_ai_notes/features/assistant/data/local_model_store.dart';
 import 'package:local_ai_notes/features/assistant/domain/intent_model_service.dart';
 import 'package:local_ai_notes/features/assistant/domain/local_model_catalog.dart';
+import 'package:local_ai_notes/features/assistant/domain/local_model_file_picker.dart';
 
 /// In-memory [DeviceMemoryProvider] returning a fixed total (or `null`).
 class FakeDeviceMemoryProvider implements DeviceMemoryProvider {
@@ -21,6 +22,7 @@ class FakeLocalModelStore implements LocalModelStore {
   FakeLocalModelStore({this.installed = false});
 
   bool installed;
+  bool customInstalled = false;
 
   /// When set, the download stream emits this error instead of progress.
   Object? downloadError;
@@ -28,12 +30,19 @@ class FakeLocalModelStore implements LocalModelStore {
   /// When set, [delete] throws this error.
   Object? deleteError;
 
+  /// When set, [importModel] throws this error.
+  Object? importError;
+
   /// When true, [verifiedPathOrNull] throws a checksum [FormatException].
   bool corrupt = false;
 
   int downloadCalls = 0;
   int deleteCalls = 0;
+  int importCalls = 0;
   bool disposed = false;
+  LocalModelSpec? lastDownloadSpec;
+  Uri? lastDownloadUrl;
+  String? lastImportedPath;
 
   StreamController<LocalModelDownloadProgress>? _controller;
 
@@ -48,17 +57,29 @@ class FakeLocalModelStore implements LocalModelStore {
   }
 
   void completeDownload() {
-    installed = true;
+    if (lastDownloadSpec?.isCustom ?? false) {
+      customInstalled = true;
+    } else {
+      installed = true;
+    }
     final controller = _controller;
     _controller = null;
     unawaited(controller?.close());
   }
 
   @override
-  Future<bool> isInstalled() async => installed;
+  Future<bool> isInstalled([LocalModelSpec? spec]) async {
+    if (spec?.isCustom ?? false) {
+      return customInstalled;
+    }
+    return installed;
+  }
 
   @override
-  Future<String?> verifiedPathOrNull() async {
+  Future<String?> verifiedPathOrNull([LocalModelSpec? spec]) async {
+    if (spec?.isCustom ?? false) {
+      return customInstalled ? '/fake/llm_models/custom-model.gguf' : null;
+    }
     if (corrupt) {
       throw const FormatException('fake checksum mismatch');
     }
@@ -66,8 +87,26 @@ class FakeLocalModelStore implements LocalModelStore {
   }
 
   @override
-  Stream<LocalModelDownloadProgress> download() {
+  Future<List<(LocalModelSpec, String)>> installedModels() async {
+    return [
+      if (installed)
+        (
+          LocalModelCatalog.intentModel,
+          '/fake/llm_models/Qwen3-0.6B-Q4_K_M.gguf',
+        ),
+      if (customInstalled)
+        (LocalModelCatalog.customModel, '/fake/llm_models/custom-model.gguf'),
+    ];
+  }
+
+  @override
+  Stream<LocalModelDownloadProgress> download({
+    LocalModelSpec? spec,
+    Uri? url,
+  }) {
     downloadCalls++;
+    lastDownloadSpec = spec;
+    lastDownloadUrl = url;
     final controller = StreamController<LocalModelDownloadProgress>();
     _controller = controller;
     final error = downloadError;
@@ -83,13 +122,32 @@ class FakeLocalModelStore implements LocalModelStore {
   }
 
   @override
-  Future<void> delete() async {
+  Future<void> importModel(LocalModelSpec spec, String sourcePath) async {
+    importCalls++;
+    lastImportedPath = sourcePath;
+    final error = importError;
+    if (error != null) {
+      throw error;
+    }
+    if (spec.isCustom) {
+      customInstalled = true;
+    } else {
+      installed = true;
+    }
+  }
+
+  @override
+  Future<void> delete([LocalModelSpec? spec]) async {
     deleteCalls++;
     final error = deleteError;
     if (error != null) {
       throw error;
     }
-    installed = false;
+    if (spec?.isCustom ?? false) {
+      customInstalled = false;
+    } else {
+      installed = false;
+    }
   }
 
   @override
@@ -98,15 +156,19 @@ class FakeLocalModelStore implements LocalModelStore {
   }
 }
 
-/// [IntentModelService] returning a scripted proposal (or throwing).
+/// [IntentModelService] returning scripted proposals/summaries.
 class FakeIntentModelService implements IntentModelService {
-  FakeIntentModelService({this.result, this.error});
+  FakeIntentModelService({this.result, this.error, this.summarizeResult});
 
   AssistantAction? result;
   Object? error;
+  String? summarizeResult;
+  Object? summarizeError;
 
   int calls = 0;
+  int summarizeCalls = 0;
   final List<String> inputs = [];
+  final List<String> summarizedTexts = [];
 
   @override
   Future<AssistantAction?> propose(String input) async {
@@ -120,5 +182,30 @@ class FakeIntentModelService implements IntentModelService {
   }
 
   @override
+  Future<String?> summarize(String text) async {
+    summarizeCalls++;
+    summarizedTexts.add(text);
+    final scriptedError = summarizeError;
+    if (scriptedError != null) {
+      throw scriptedError;
+    }
+    return summarizeResult;
+  }
+
+  @override
   Future<void> dispose() async {}
+}
+
+/// [LocalModelFilePicker] returning a scripted picked path (or `null`).
+class FakeLocalModelFilePicker implements LocalModelFilePicker {
+  FakeLocalModelFilePicker(this.path);
+
+  String? path;
+  int calls = 0;
+
+  @override
+  Future<String?> pickModelFile() async {
+    calls++;
+    return path;
+  }
 }

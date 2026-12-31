@@ -1,15 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/providers/app_providers.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/widgets/status_pill.dart';
 import '../../../data/providers/notes_providers.dart';
 import '../../../domain/assistant/assistant_action.dart';
 import '../../../domain/assistant/assistant_reply.dart';
+import '../../../domain/assistant/faq_item.dart';
 import '../../../domain/entities/note.dart';
 import '../application/assistant_controller.dart';
+import '../application/assistant_providers.dart';
 import '../application/assistant_state.dart';
+import '../application/local_model_state.dart';
+import '../domain/local_model_catalog.dart';
 
 /// Chat-style local assistant.
 ///
@@ -95,6 +102,18 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     context.push(AppRoutes.noteEditor(noteId));
   }
 
+  void _showFaqDialog(BuildContext context) {
+    showDialog<void>(context: context, builder: (_) => const _FaqDialog());
+  }
+
+  void _showModelSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _AssistantModelSheet(),
+    );
+  }
+
   void _showInNotes(String query) {
     final filters = ref.read(notesFilterProvider.notifier);
     filters.setTag(null);
@@ -137,8 +156,23 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
             ),
           ],
         ),
-        actions: const [
-          Padding(
+        actions: [
+          IconButton(
+            key: const ValueKey('assistant_faq_button'),
+            tooltip: 'FAQ — saved questions & answers',
+            icon: const Icon(Icons.help_outline),
+            onPressed: () => _showFaqDialog(context),
+          ),
+          if (ref.watch(
+            appConfigProvider.select((config) => config.features.localModel),
+          ))
+            IconButton(
+              key: const ValueKey('assistant_model_button'),
+              tooltip: 'On-device AI model',
+              icon: const Icon(Icons.smart_toy_outlined),
+              onPressed: () => _showModelSheet(context),
+            ),
+          const Padding(
             padding: EdgeInsets.only(right: 16),
             child: Center(
               child: StatusPill(
@@ -459,7 +493,7 @@ class _MessageBubble extends StatelessWidget {
             if (message.kind == AssistantReplyKind.summary)
               const _KindHeader(
                 icon: Icons.summarize_outlined,
-                label: 'Quick summary · extractive, on-device',
+                label: 'Summary · on-device',
               ),
             if (message.faqQuestion != null) ...[
               if (message.kind == AssistantReplyKind.faq)
@@ -861,6 +895,635 @@ class _NoteResultCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Saved FAQ guide: question list only; tapping a question reveals its
+/// saved answer. No chat, no network — just the bundled Q&A.
+class _FaqDialog extends ConsumerWidget {
+  const _FaqDialog();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Saved questions & answers'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Tap a question to see its saved answer. These answers are '
+              'bundled with the app and work offline.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: FutureBuilder<List<FaqItem>>(
+                future: ref.read(faqRepositoryProvider).load(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
+                  }
+                  final items = snapshot.data;
+                  if (items == null || items.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('No saved questions are available.'),
+                    );
+                  }
+                  return ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      return ExpansionTile(
+                        key: ValueKey('faq_item_${item.id}'),
+                        leading: const Icon(Icons.help_outline, size: 18),
+                        title: Text(item.question),
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: SelectableText(
+                                item.answer,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('faq_close_button'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+String _formatRam(int? bytes) {
+  if (bytes == null) {
+    return 'RAM could not be detected';
+  }
+  return 'This phone: about ${(bytes / 1000000000).toStringAsFixed(1)} GB RAM';
+}
+
+String _formatModelMb(int bytes) =>
+    '${(bytes / 1048576).toStringAsFixed(1)} MB';
+
+String _modelErrorText(LocalModelError? error) => switch (error) {
+  LocalModelError.network =>
+    'Download failed. Check your connection and try again.',
+  LocalModelError.checksum =>
+    'The downloaded file did not match its SHA-256 checksum and was '
+        'removed. Try downloading again.',
+  LocalModelError.storage =>
+    'Storage problem while saving the model. Free up space and try again.',
+  LocalModelError.invalidModel =>
+    'That file or link is not a usable GGUF chat model (the file must '
+        'start with GGUF). Pick a llama.cpp chat/instruct GGUF — see '
+        '"Which models work?" above.',
+  _ => 'Something went wrong with the model. Try again.',
+};
+
+/// Assistant AI-model sheet: RAM-recommended downloadable models, the
+/// active model, plus Import / URL options for any other GGUF.
+class _AssistantModelSheet extends ConsumerWidget {
+  const _AssistantModelSheet();
+
+  Future<void> _importFromStorage(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    String? path;
+    try {
+      path = await ref.read(localModelFilePickerProvider).pickModelFile();
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('That file could not be opened.')),
+      );
+      return;
+    }
+    if (path == null || !context.mounted) {
+      return;
+    }
+    await ref.read(localModelControllerProvider.notifier).importModel(path);
+  }
+
+  Future<void> _downloadViaUrl(BuildContext context, WidgetRef ref) async {
+    final uri = await showDialog<Uri>(
+      context: context,
+      builder: (_) => const _ModelUrlDialog(),
+    );
+    if (uri == null || !context.mounted) {
+      return;
+    }
+    await ref.read(localModelControllerProvider.notifier).downloadFromUrl(uri);
+  }
+
+  void _showModelInfo(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Which models work?'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'Works here:\n'
+            '• llama.cpp GGUF chat/instruct models (files ending .gguf)\n'
+            '• Quantized Q4_K_M is the sweet spot for phones\n'
+            '• Small models that fit your RAM with ~2 GB to spare\n'
+            '• Examples: Qwen3 0.6B/1.7B, Qwen2.5 1.5B Instruct\n'
+            '\n'
+            'Will not work:\n'
+            '• Whisper speech models (.bin) — use the Voice tab models\n'
+            '• .safetensors / .pt / .onnx files\n'
+            '• Embedding-, vision- or audio-only GGUF files\n'
+            '• Models too big for your phone RAM (they would be killed)\n'
+            '\n'
+            'Catalog downloads are SHA-256 verified. Imported/URL models '
+            'are checked for the GGUF header only, so download them only '
+            'from sources you trust, and check the license (Apache-2.0 '
+            'Qwen models are fine to use).',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    LocalModelSpec spec,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete ${spec.displayName}?'),
+        content: Text(
+          'This removes the downloaded model '
+          '(${spec.isCustom ? 'custom GGUF' : spec.sizeLabel}) from this '
+          'device. Smart search keeps working without it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: ValueKey('confirm_delete_assistant_model_${spec.id}'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await ref.read(localModelControllerProvider.notifier).deleteModel(spec);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final state = ref.watch(localModelControllerProvider);
+    final controller = ref.read(localModelControllerProvider.notifier);
+    final recommended = LocalModelCatalog.recommendedForRam(
+      state.totalMemoryBytes,
+    );
+    final activeSpec = state.activeModelId == null
+        ? null
+        : LocalModelCatalog.byId(state.activeModelId!);
+    final customGateOpen =
+        LocalModelCatalog.fitsRam(
+          LocalModelCatalog.customModel,
+          state.totalMemoryBytes,
+        ) &&
+        !state.isDownloading;
+
+    return FractionallySizedBox(
+      heightFactor: 0.88,
+      child: Padding(
+        key: const ValueKey('assistant_model_sheet'),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.smart_toy_outlined, color: scheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'On-device AI model',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('assistant_model_info_button'),
+                  tooltip: 'Which models work?',
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => _showModelInfo(context),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            Text(
+              _formatRam(state.totalMemoryBytes),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            if (activeSpec != null && state.isInstalled) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Active: ${activeSpec.displayName}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              'Recommended for your phone',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Used offline to understand requests, summarize notes, and '
+              'help with your notes. Catalog picks checked 2026-12-31.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final spec in LocalModelCatalog.models)
+                    _ModelOptionCard(
+                      spec: spec,
+                      state: state,
+                      recommended: spec.id == recommended?.id,
+                      onDownload: () => controller.downloadModel(spec),
+                      onCancel: controller.cancelDownload,
+                      onDelete: () => _confirmDelete(context, ref, spec),
+                    ),
+                  if (state.status == LocalModelStatus.failed) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _modelErrorText(state.error),
+                      key: const ValueKey('assistant_model_error_text'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Text(
+                    'Use your own GGUF model',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Any llama.cpp chat GGUF that fits your RAM works — '
+                    'tap "Which models work?" (i) above for the short list.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (state.isModelInstalled(LocalModelCatalog.customModel.id))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          const StatusPill(
+                            label: 'Your GGUF is installed',
+                            tone: StatusTone.accent,
+                          ),
+                          TextButton.icon(
+                            key: const ValueKey(
+                              'assistant_custom_delete_button',
+                            ),
+                            onPressed: state.isDownloading
+                                ? null
+                                : () => _confirmDelete(
+                                    context,
+                                    ref,
+                                    LocalModelCatalog.customModel,
+                                  ),
+                            icon: Icon(
+                              Icons.delete_outline,
+                              color: scheme.error,
+                            ),
+                            label: Text(
+                              'Delete',
+                              style: TextStyle(color: scheme.error),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (state.isDownloading &&
+                      state.activeModelId ==
+                          LocalModelCatalog.customModel.id) ...[
+                    LinearProgressIndicator(
+                      key: const ValueKey('assistant_custom_progress'),
+                      value: state.totalBytes > 0 ? state.fraction : null,
+                    ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        key: const ValueKey('assistant_custom_cancel_button'),
+                        onPressed: controller.cancelDownload,
+                        child: const Text('Cancel download'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.tonalIcon(
+                        key: const ValueKey('assistant_model_import_button'),
+                        onPressed: customGateOpen
+                            ? () => unawaited(_importFromStorage(context, ref))
+                            : null,
+                        icon: const Icon(Icons.upload_file_outlined),
+                        label: const Text('Import from storage'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('assistant_model_url_button'),
+                        onPressed: customGateOpen
+                            ? () => unawaited(_downloadViaUrl(context, ref))
+                            : null,
+                        icon: const Icon(Icons.link),
+                        label: const Text('Download via URL'),
+                      ),
+                    ],
+                  ),
+                  if (!customGateOpen && !state.isDownloading) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Import/URL needs a 6 GB-class phone (5 GB+ detected). '
+                      'Smart search still works without a model.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModelUrlDialog extends StatefulWidget {
+  const _ModelUrlDialog();
+
+  @override
+  State<_ModelUrlDialog> createState() => _ModelUrlDialogState();
+}
+
+class _ModelUrlDialogState extends State<_ModelUrlDialog> {
+  final TextEditingController _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = Uri.tryParse(_controller.text.trim());
+    if (parsed == null || !parsed.hasScheme || parsed.scheme != 'https') {
+      setState(
+        () => _error = 'Paste a full HTTPS link (starts with https://).',
+      );
+      return;
+    }
+    Navigator.of(context).pop(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Download model via URL'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Paste a direct HTTPS link to a .gguf chat model file. '
+            'It downloads to this device only and is checked for the '
+            'GGUF header before use.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('assistant_model_url_field'),
+            controller: _controller,
+            keyboardType: TextInputType.url,
+            decoration: InputDecoration(
+              labelText: 'HTTPS link to .gguf file',
+              hintText: 'https://…/model.gguf',
+              errorText: _error,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('assistant_model_url_download_button'),
+          onPressed: _submit,
+          child: const Text('Download'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ModelOptionCard extends StatelessWidget {
+  const _ModelOptionCard({
+    required this.spec,
+    required this.state,
+    required this.recommended,
+    required this.onDownload,
+    required this.onCancel,
+    required this.onDelete,
+  });
+
+  final LocalModelSpec spec;
+  final LocalModelState state;
+  final bool recommended;
+  final VoidCallback onDownload;
+  final VoidCallback onCancel;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final installed = state.isModelInstalled(spec.id);
+    final downloading = state.isDownloading && state.activeModelId == spec.id;
+    final fits = LocalModelCatalog.fitsRam(spec, state.totalMemoryBytes);
+
+    return Card(
+      key: ValueKey('assistant_model_card_${spec.id}'),
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    spec.displayName,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (installed)
+                  const StatusPill(label: 'Installed', tone: StatusTone.accent)
+                else if (!fits && state.totalMemoryBytes != null)
+                  const StatusPill(label: 'Too big for this phone')
+                else if (recommended)
+                  const StatusPill(
+                    label: 'Best for your phone',
+                    tone: StatusTone.accent,
+                  )
+                else if (spec.id == LocalModelCatalog.intentModel.id)
+                  const StatusPill(label: 'Fastest'),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${spec.sizeLabel} · License: ${spec.licenseLabel} · '
+              'Source: ${spec.sourceName}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              spec.description,
+              style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
+            ),
+            if (downloading) ...[
+              const SizedBox(height: 10),
+              LinearProgressIndicator(
+                key: ValueKey('assistant_model_progress_${spec.id}'),
+                value: state.totalBytes > 0 ? state.fraction : null,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${state.percent}% · ${_formatModelMb(state.receivedBytes)}'
+                ' of ${_formatModelMb(state.totalBytes)}',
+                style: theme.textTheme.labelMedium,
+              ),
+            ],
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  if (downloading)
+                    TextButton(
+                      key: ValueKey('assistant_model_cancel_${spec.id}'),
+                      onPressed: onCancel,
+                      child: const Text('Cancel'),
+                    )
+                  else if (installed)
+                    TextButton.icon(
+                      key: ValueKey('assistant_model_delete_${spec.id}'),
+                      onPressed: onDelete,
+                      icon: Icon(Icons.delete_outline, color: scheme.error),
+                      label: Text(
+                        'Delete',
+                        style: TextStyle(color: scheme.error),
+                      ),
+                    )
+                  else
+                    FilledButton.icon(
+                      key: ValueKey('assistant_model_download_${spec.id}'),
+                      onPressed: fits && !state.isDownloading
+                          ? onDownload
+                          : null,
+                      icon: const Icon(Icons.download_outlined),
+                      label: const Text('Download'),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

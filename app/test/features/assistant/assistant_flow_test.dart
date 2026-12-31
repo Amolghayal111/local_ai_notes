@@ -286,7 +286,7 @@ void main() {
     await tester.tap(find.text('Assistant'));
     await tester.pumpAndSettle();
     await _send(tester, 'summarize Doctor visit');
-    expect(find.text('Quick summary · extractive, on-device'), findsOneWidget);
+    expect(find.text('Summary · on-device'), findsOneWidget);
     expect(
       find.textContaining('Quick summary of "Doctor visit"'),
       findsOneWidget,

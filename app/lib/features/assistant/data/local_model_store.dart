@@ -26,38 +26,57 @@ class LocalModelDownloadProgress {
   }
 }
 
-/// Storage boundary for the downloaded intent-model file.
+/// Thrown when a user-supplied file/URL is not a usable GGUF model.
+class InvalidModelFileException implements Exception {
+  const InvalidModelFileException();
+
+  @override
+  String toString() => 'InvalidModelFileException';
+}
+
+/// Storage boundary for downloaded/imported intent-model GGUF files.
+///
+/// Methods take the target [LocalModelSpec] (default: the catalog
+/// Qwen3-0.6B). Catalog specs are verified by exact size + SHA-256; the
+/// custom spec (empty checksum) is verified by GGUF magic bytes only.
 abstract interface class LocalModelStore {
-  /// Whether the model file is present with the exact catalog size.
-  Future<bool> isInstalled();
+  /// Whether [spec]'s file is present (exact size for catalog models,
+  /// GGUF-magic for the custom model).
+  Future<bool> isInstalled([LocalModelSpec? spec]);
 
-  /// Path of the installed model after SHA-256 verification, or `null`
-  /// when absent. Throws [FormatException] on checksum mismatch.
-  Future<String?> verifiedPathOrNull();
+  /// Path of the installed model after verification, or `null` when
+  /// absent. Throws [FormatException] on catalog checksum mismatch and
+  /// [InvalidModelFileException] when a custom file is not GGUF.
+  Future<String?> verifiedPathOrNull([LocalModelSpec? spec]);
 
-  /// Downloads the catalog model with progress; verifies SHA-256 before
-  /// the file becomes visible as installed.
-  Stream<LocalModelDownloadProgress> download();
+  /// Paths of every installed model (catalog order, then custom).
+  Future<List<(LocalModelSpec, String)>> installedModels();
 
-  /// Deletes the model file and any partial download.
-  Future<void> delete();
+  /// Downloads [spec] (or [url] when given) with progress; catalog files
+  /// are SHA-256-verified before becoming visible as installed.
+  Stream<LocalModelDownloadProgress> download({LocalModelSpec? spec, Uri? url});
+
+  /// Copies [sourcePath] into app storage as [spec], verifying it the
+  /// same way as a download. The picker cache copy is removed afterwards.
+  Future<void> importModel(LocalModelSpec spec, String sourcePath);
+
+  /// Deletes [spec]'s file and any partial download.
+  Future<void> delete([LocalModelSpec? spec]);
 
   /// Releases HTTP resources.
   Future<void> dispose();
 }
 
-/// [LocalModelStore] backed by an HTTPS download into the
+/// [LocalModelStore] backed by HTTPS downloads/files in the
 /// application-support `llm_models/` directory.
 class HttpLocalModelStore implements LocalModelStore {
-  HttpLocalModelStore({
-    http.Client? client,
-    this._spec = LocalModelCatalog.intentModel,
-    this._directoryOverride,
-  }) : _client = client ?? http.Client();
+  HttpLocalModelStore({http.Client? client, this._directoryOverride})
+    : _client = client ?? http.Client();
 
   final http.Client _client;
-  final LocalModelSpec _spec;
   final Directory? _directoryOverride;
+
+  static const int _minCustomBytes = 1024 * 1024;
 
   Future<Directory> _directory() async {
     final override = _directoryOverride;
@@ -72,40 +91,93 @@ class HttpLocalModelStore implements LocalModelStore {
     return directory;
   }
 
-  Future<File> _modelFile() async {
+  Future<File> _fileFor(LocalModelSpec spec) async {
     final directory = await _directory();
-    return File(p.join(directory.path, _spec.fileName));
+    return File(p.join(directory.path, spec.fileName));
+  }
+
+  Future<bool> _hasGgufMagic(File file) async {
+    final handle = await file.open();
+    try {
+      final header = await handle.read(4);
+      return header.length == 4 &&
+          header[0] == 0x47 && // G
+          header[1] == 0x47 && // G
+          header[2] == 0x55 && // U
+          header[3] == 0x46; // F
+    } finally {
+      await handle.close();
+    }
   }
 
   @override
-  Future<bool> isInstalled() async {
+  Future<bool> isInstalled([LocalModelSpec? spec]) async {
+    final target = spec ?? LocalModelCatalog.intentModel;
     try {
-      final file = await _modelFile();
-      return await file.exists() && await file.length() == _spec.sizeBytes;
+      final file = await _fileFor(target);
+      if (!await file.exists()) {
+        return false;
+      }
+      if (target.isCustom) {
+        return await file.length() > _minCustomBytes &&
+            await _hasGgufMagic(file);
+      }
+      return await file.length() == target.sizeBytes;
     } on FileSystemException {
       return false;
     }
   }
 
   @override
-  Future<String?> verifiedPathOrNull() async {
-    if (!await isInstalled()) {
+  Future<String?> verifiedPathOrNull([LocalModelSpec? spec]) async {
+    final target = spec ?? LocalModelCatalog.intentModel;
+    if (!await isInstalled(target)) {
       return null;
     }
-    final file = await _modelFile();
+    final file = await _fileFor(target);
+    if (target.isCustom) {
+      if (!await _hasGgufMagic(file)) {
+        throw const InvalidModelFileException();
+      }
+      return file.path;
+    }
     final digest = await crypto.sha256.bind(file.openRead()).first;
-    if (digest.toString() != _spec.sha256) {
+    if (digest.toString() != target.sha256) {
       throw const FormatException('Intent model SHA-256 mismatch');
     }
     return file.path;
   }
 
   @override
-  Stream<LocalModelDownloadProgress> download() async* {
+  Future<List<(LocalModelSpec, String)>> installedModels() async {
+    final found = <(LocalModelSpec, String)>[];
+    for (final spec in [
+      ...LocalModelCatalog.models,
+      LocalModelCatalog.customModel,
+    ]) {
+      try {
+        final path = await verifiedPathOrNull(spec);
+        if (path != null) {
+          found.add((spec, path));
+        }
+      } catch (_) {
+        // A corrupt catalog file is skipped here; first load reports it.
+      }
+    }
+    return found;
+  }
+
+  @override
+  Stream<LocalModelDownloadProgress> download({
+    LocalModelSpec? spec,
+    Uri? url,
+  }) async* {
+    final target = spec ?? LocalModelCatalog.intentModel;
+    final uri = url ?? Uri.parse(target.url);
     final directory = await _directory();
-    final part = File(p.join(directory.path, '${_spec.fileName}.part'));
-    final destination = File(p.join(directory.path, _spec.fileName));
-    final request = http.Request('GET', Uri.parse(_spec.url));
+    final part = File(p.join(directory.path, '${target.fileName}.part'));
+    final destination = File(p.join(directory.path, target.fileName));
+    final request = http.Request('GET', uri);
     final response = await _client.send(request);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw http.ClientException(
@@ -124,30 +196,91 @@ class HttpLocalModelStore implements LocalModelStore {
           receivedBytes: received,
           totalBytes: contentLength != null && contentLength > 0
               ? contentLength
-              : _spec.sizeBytes,
+              : target.sizeBytes,
         );
       }
     } finally {
       await sink.close();
     }
-    final digest = await crypto.sha256.bind(part.openRead()).first;
-    if (digest.toString() != _spec.sha256 ||
-        await part.length() != _spec.sizeBytes) {
-      if (await part.exists()) {
-        await part.delete();
-      }
-      throw const FormatException('Intent model SHA-256 mismatch');
-    }
+    await _verifyDownloaded(target, part);
     if (await destination.exists()) {
       await destination.delete();
     }
     await part.rename(destination.path);
   }
 
+  Future<void> _verifyDownloaded(LocalModelSpec target, File part) async {
+    if (target.isCustom) {
+      if (!await part.exists() ||
+          await part.length() <= _minCustomBytes ||
+          !await _hasGgufMagic(part)) {
+        if (await part.exists()) {
+          await part.delete();
+        }
+        throw const InvalidModelFileException();
+      }
+      return;
+    }
+    final digest = await crypto.sha256.bind(part.openRead()).first;
+    if (digest.toString() != target.sha256 ||
+        await part.length() != target.sizeBytes) {
+      if (await part.exists()) {
+        await part.delete();
+      }
+      throw const FormatException('Intent model SHA-256 mismatch');
+    }
+  }
+
   @override
-  Future<void> delete() async {
+  Future<void> importModel(LocalModelSpec spec, String sourcePath) async {
     final directory = await _directory();
-    for (final name in [_spec.fileName, '${_spec.fileName}.part']) {
+    final part = File(p.join(directory.path, '${spec.fileName}.part'));
+    final destination = File(p.join(directory.path, spec.fileName));
+    try {
+      await File(sourcePath).copy(part.path);
+      await _verifyDownloaded(spec, part);
+      if (await destination.exists()) {
+        await destination.delete();
+      }
+      await part.rename(destination.path);
+    } finally {
+      await _deletePickerCacheCopy(sourcePath);
+    }
+  }
+
+  /// `file_picker` copies picks into `<cache>/file_picker/<uuid>/`.
+  /// Remove that duplicate (74 MB–2 GB) after import; never touch files
+  /// outside the app cache. Android reports the cache as both
+  /// `/data/data/<pkg>/cache/...` and `/data/user/0/<pkg>/cache/...`.
+  Future<void> _deletePickerCacheCopy(String sourcePath) async {
+    try {
+      final cache = await getTemporaryDirectory();
+      final candidates = <String>{
+        cache.path,
+        cache.path.replaceFirst('/data/user/0/', '/data/data/'),
+        cache.path.replaceFirst('/data/data/', '/data/user/0/'),
+      };
+      final normalized = sourcePath.replaceAll('\\', '/');
+      final underCache =
+          candidates.any((dir) => normalized.startsWith('$dir/')) &&
+          normalized.contains('/file_picker/');
+      if (!underCache) {
+        return;
+      }
+      final copy = File(sourcePath);
+      if (await copy.exists()) {
+        await copy.delete();
+      }
+    } catch (_) {
+      // Best-effort cleanup; the import result stands either way.
+    }
+  }
+
+  @override
+  Future<void> delete([LocalModelSpec? spec]) async {
+    final target = spec ?? LocalModelCatalog.intentModel;
+    final directory = await _directory();
+    for (final name in [target.fileName, '${target.fileName}.part']) {
       final file = File(p.join(directory.path, name));
       if (await file.exists()) {
         await file.delete();

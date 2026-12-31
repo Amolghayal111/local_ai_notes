@@ -6,6 +6,8 @@ import 'package:local_ai_notes/core/logging/app_logger.dart';
 import 'package:local_ai_notes/core/providers/app_providers.dart';
 import 'package:local_ai_notes/features/assistant/application/assistant_providers.dart';
 import 'package:local_ai_notes/features/assistant/application/local_model_state.dart';
+import 'package:local_ai_notes/features/assistant/data/local_model_store.dart';
+import 'package:local_ai_notes/features/assistant/domain/local_model_catalog.dart';
 
 import '../../helpers/local_model_fakes.dart';
 
@@ -189,6 +191,68 @@ void main() {
       LocalModelStatus.installed,
     );
     expect(store.downloadCalls, 0);
+  });
+
+  test(
+    'larger catalog models need the 6 GB tier even when 0.6B fits',
+    () async {
+      memory = FakeDeviceMemoryProvider(5500000000);
+      final container = buildContainer();
+      final notifier = container.read(localModelControllerProvider.notifier);
+      await notifier.refresh();
+      await _flush(); // Let the build-scheduled refresh settle first.
+      await notifier.downloadModel(LocalModelCatalog.qwen25_15b);
+      expect(store.downloadCalls, 0);
+      expect(
+        container.read(localModelControllerProvider).status,
+        LocalModelStatus.gateBlocked,
+      );
+
+      await notifier.downloadModel(LocalModelCatalog.intentModel);
+      expect(store.downloadCalls, 1);
+      store.completeDownload();
+      await _flush();
+      expect(
+        container.read(localModelControllerProvider).status,
+        LocalModelStatus.installed,
+      );
+    },
+  );
+
+  test('importing a GGUF marks the custom model installed', () async {
+    final container = buildContainer();
+    final notifier = container.read(localModelControllerProvider.notifier);
+    await notifier.refresh();
+
+    await notifier.importModel('/picked/model.gguf');
+
+    expect(store.importCalls, 1);
+    expect(store.lastImportedPath, '/picked/model.gguf');
+    final state = container.read(localModelControllerProvider);
+    expect(state.status, LocalModelStatus.installed);
+    expect(state.activeModelId, 'custom');
+    expect(state.isModelInstalled('custom'), isTrue);
+  });
+
+  test('invalid GGUF from URL maps to the invalid-model error', () async {
+    store.downloadError = const InvalidModelFileException();
+    final container = buildContainer();
+    final notifier = container.read(localModelControllerProvider.notifier);
+    await notifier.refresh();
+
+    await notifier.downloadFromUrl(Uri.parse('https://example.com/x.gguf'));
+    await _flush();
+    await _flush();
+
+    final state = container.read(localModelControllerProvider);
+    expect(state.status, LocalModelStatus.failed);
+    expect(state.error, LocalModelError.invalidModel);
+    expect(store.lastDownloadUrl.toString(), 'https://example.com/x.gguf');
+    for (final record in records) {
+      for (final value in record.data.values) {
+        expect(value.toString(), isNot(contains('example.com')));
+      }
+    }
   });
 
   test('logs contain no paths, URLs, or user content', () async {
