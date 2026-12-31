@@ -10,12 +10,16 @@ import 'package:local_ai_notes/data/db/app_database.dart';
 import 'package:local_ai_notes/data/providers/notes_providers.dart';
 import 'package:local_ai_notes/data/repositories/drift_notes_repository.dart';
 import 'package:local_ai_notes/features/assistant/application/assistant_providers.dart';
+import 'package:local_ai_notes/features/assistant/data/device_memory.dart';
+import 'package:local_ai_notes/features/assistant/data/local_model_store.dart';
+import 'package:local_ai_notes/features/assistant/domain/intent_model_service.dart';
 import 'package:local_ai_notes/features/voice/application/voice_providers.dart';
 import 'package:local_ai_notes/features/voice/data/voice_model_store.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_model_file_picker.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_recorder.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_transcriber.dart';
 
+import 'local_model_fakes.dart';
 import 'voice_fakes.dart';
 
 /// Records dialer calls instead of touching a real phone app.
@@ -79,6 +83,9 @@ Future<TestHarness> pumpTestApp(
   VoiceTranscriber? transcriber,
   VoiceModelStore? modelStore,
   VoiceModelFilePicker? modelFilePicker,
+  DeviceMemoryProvider? deviceMemory,
+  LocalModelStore? localModelStore,
+  IntentModelService? intentService,
 }) async {
   final h = harness ?? createTestHarness();
   await tester.pumpWidget(
@@ -103,6 +110,14 @@ Future<TestHarness> pumpTestApp(
         voiceModelFilePickerProvider.overrideWithValue(
           modelFilePicker ?? FakeVoiceModelFilePicker(),
         ),
+        deviceMemoryProvider.overrideWithValue(
+          deviceMemory ?? FakeDeviceMemoryProvider(null),
+        ),
+        localModelStoreProvider.overrideWithValue(
+          localModelStore ?? FakeLocalModelStore(),
+        ),
+        if (intentService != null)
+          intentModelServiceProvider.overrideWith((ref) async => intentService),
       ],
       child: const LocalAiNotesApp(),
     ),

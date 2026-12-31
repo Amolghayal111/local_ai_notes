@@ -10,6 +10,9 @@ import '../../../core/router/app_routes.dart';
 import '../../../core/widgets/status_pill.dart';
 import '../../../data/providers/notes_providers.dart';
 import '../../../domain/entities/backup.dart';
+import '../../assistant/application/assistant_providers.dart';
+import '../../assistant/application/local_model_state.dart';
+import '../../assistant/domain/local_model_catalog.dart';
 import '../application/settings_controller.dart';
 import '../domain/settings_state.dart';
 
@@ -313,6 +316,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       label: features.cloudAi ? 'Available' : 'Off',
                     ),
                   ),
+                  if (features.localModel) ...[
+                    const Divider(),
+                    const _LocalModelTile(),
+                  ],
                 ],
               ),
             ),
@@ -537,6 +544,191 @@ class _ImportDialogState extends State<_ImportDialog> {
           child: const Text('Import'),
         ),
       ],
+    );
+  }
+}
+
+/// Optional Phase 4 on-device intent model: RAM-gated download with
+/// progress/cancel/delete. Semantic search works without this model;
+/// nothing is downloaded until the user taps Download.
+class _LocalModelTile extends ConsumerWidget {
+  const _LocalModelTile();
+
+  static String _formatMb(int bytes) =>
+      '${(bytes / 1048576).toStringAsFixed(1)} MB';
+
+  static String _formatGb(int bytes) =>
+      '${(bytes / 1000000000).toStringAsFixed(1)} GB';
+
+  static String _errorText(LocalModelError? error) => switch (error) {
+    LocalModelError.network =>
+      'Download failed. Check your connection and try again.',
+    LocalModelError.checksum =>
+      'The downloaded file did not match its SHA-256 checksum and was '
+          'removed. Try again.',
+    LocalModelError.storage =>
+      'Storage problem while saving the model. Free up space and try again.',
+    _ => 'Something went wrong with the intent model. Try again.',
+  };
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete intent model?'),
+        content: const Text(
+          'This removes the downloaded model (about 378 MB) from this '
+          'device. Smart search and the assistant keep working without it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm_delete_local_model_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await ref.read(localModelControllerProvider.notifier).deleteModel();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final state = ref.watch(localModelControllerProvider);
+    final controller = ref.read(localModelControllerProvider.notifier);
+    const spec = LocalModelCatalog.intentModel;
+
+    final subtitle = switch (state.status) {
+      LocalModelStatus.checking => 'Checking this device…',
+      LocalModelStatus.gateBlocked =>
+        state.totalMemoryBytes == null
+            ? 'RAM could not be detected, so the optional intent model stays '
+                  'off. Smart search still works offline.'
+            : 'This phone has about ${_formatGb(state.totalMemoryBytes!)} RAM. '
+                  'The optional intent model needs a 6 GB-class phone '
+                  '(5 GB+ detected). Smart search still works offline.',
+      LocalModelStatus.notDownloaded =>
+        '${spec.displayName} · ${_formatMb(spec.sizeBytes)} · '
+            'License: ${LocalModelSpec.licenseLabel} · '
+            'Source: ${LocalModelSpec.sourceName}. Downloaded only when '
+            'you tap Download, then verified by SHA-256.',
+      LocalModelStatus.downloading =>
+        'Downloading… ${state.percent}% · '
+            '${_formatMb(state.receivedBytes)} of '
+            '${_formatMb(state.totalBytes)}',
+      LocalModelStatus.installed =>
+        '${spec.displayName} is installed and used only when rules and '
+            'the offline guide miss. Delete it any time.',
+      LocalModelStatus.failed => _errorText(state.error),
+    };
+
+    return Padding(
+      key: const ValueKey('local_model_tile'),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.psychology_alt_outlined, color: scheme.primary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'On-device intent model',
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: state.status == LocalModelStatus.failed
+                            ? scheme.error
+                            : scheme.onSurfaceVariant,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (state.isInstalled)
+                const StatusPill(label: 'Installed', tone: StatusTone.accent),
+              if (state.status == LocalModelStatus.gateBlocked)
+                const StatusPill(label: 'Needs 6 GB+'),
+            ],
+          ),
+          if (state.status == LocalModelStatus.checking) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(
+              key: ValueKey('local_model_checking'),
+            ),
+          ],
+          if (state.isDownloading) ...[
+            const SizedBox(height: 12),
+            LinearProgressIndicator(
+              key: const ValueKey('local_model_progress'),
+              value: state.totalBytes > 0 ? state.fraction : null,
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const ValueKey('local_model_cancel_button'),
+                onPressed: controller.cancelDownload,
+                icon: const Icon(Icons.close_rounded),
+                label: const Text('Cancel download'),
+              ),
+            ),
+          ],
+          if (state.status == LocalModelStatus.notDownloaded ||
+              state.status == LocalModelStatus.failed) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                key: ValueKey(
+                  state.status == LocalModelStatus.failed
+                      ? 'local_model_retry_button'
+                      : 'local_model_download_button',
+                ),
+                onPressed: controller.download,
+                icon: const Icon(Icons.download_outlined),
+                label: Text(
+                  state.status == LocalModelStatus.failed
+                      ? 'Retry download'
+                      : 'Download model',
+                ),
+              ),
+            ),
+          ],
+          if (state.isInstalled) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const ValueKey('local_model_delete_button'),
+                onPressed: () => _confirmDelete(context, ref),
+                icon: Icon(Icons.delete_outline, color: scheme.error),
+                label: Text(
+                  'Delete model',
+                  style: TextStyle(color: scheme.error),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

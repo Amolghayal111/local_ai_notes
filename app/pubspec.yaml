@@ -22,6 +22,8 @@ dependencies:
   whisper_cpp_flutter_plus: ^0.5.1
   file_picker: ^13.6.3
   crypto: ^3.0.8
+  llamadart: ^0.38.0
+  http: ^1.7.0
 
 dev_dependencies:
   flutter_test:

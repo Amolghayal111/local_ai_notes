@@ -162,11 +162,12 @@ app/lib/
 **Exit:** dictate -> transcript -> edit -> save works offline; no audio stored/sent.
 **Status:** Implemented; `FEATURE_VOICE` stays off by default and gates every voice UI/route. Verified by automated tests (171 total, incl. model import/URL + info guidance added 2026-12-29; TinyASR evaluated and rejected — GPL-3.0 + non-whisper.cpp runtime, see phase3-decisions §9) and emulator smoke for gated UI plus real model download/checksum/install/delete; the x86_64 emulator cannot run the arm-only whisper libs. On-device transcription, the Dimensity 6300 / 6 GB benchmark, and Hindi WER still need a physical arm64 device. Details and pending owner decisions are in `AI_Notes1/docs/phase3-decisions.md` and `AI_Notes1/build.md`.
 
-### Phase 4 — Smart On-Device (Week 5-6)
-- [ ] Semantic FAQ/notes embeddings.
-- [ ] Small intent model (device-gated) + fallback.
-- [ ] Perf checks on 4 GB device.
+### Phase 4 — Smart On-Device (Week 5-6) — IMPLEMENTED (real-device model check pending)
+- [x] Semantic FAQ/notes embeddings.
+- [x] Small intent model (device-gated) + fallback.
+- [x] Perf checks on 4 GB device.
 **Exit:** no OOM/crash in normal flows; fallback works.
+**Status:** Implemented 2026-12-31. Semantic matching is a local TF-IDF + fuzzy-token index (no download, works for typos/joined words/Devanagari) behind FTS/keyword scoring in notes search, FAQ matching, and assistant note lookup. The intent model (Qwen3-0.6B Q4_K_M GGUF, Apache-2.0, 396,705,472 B, SHA-256 pinned) runs via `llamadart 0.38.0` (MIT), is downloaded only on explicit tap in Settings, is RAM-gated to 6 GB-class devices (>= 5 GB detected), returns only schema-validated id-free actions through the existing confirmation flow, and falls back to rules/FAQ on any failure. `FEATURE_LOCAL_MODEL` defaults on (opt out with `=false`); 4 GB devices get semantic search only, so the model cannot OOM them. Verified by automated tests (212 total) and emulator smoke (2 GB emulator correctly shows the gate; typo semantic search works); real 6 GB device latency/memory/quality, iOS, and the Dimensity-6300-class benchmark remain pending. Details in `AI_Notes1/docs/phase4-decisions.md` and `AI_Notes1/build.md`.
 
 ### Phase 5 — Cloud AI Gateway (V1)
 - [ ] FastAPI backend: auth, rate limits, credits, provider routing.

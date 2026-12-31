@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/logging/app_logger.dart';
 import '../../domain/entities/backup.dart';
 import '../../domain/entities/note.dart';
+import '../../domain/search/text_embedding.dart';
 import '../../domain/repositories/notes_repository.dart';
 import '../db/app_database.dart';
 import '../search/fts_query.dart';
@@ -34,6 +35,42 @@ class DriftNotesRepository implements NotesRepository {
   final DateTime Function() _clock;
 
   static const int maxTagLength = 40;
+
+  /// Minimum TF-IDF cosine kept as a weak signal alongside coverage.
+  static const double semanticThreshold = 0.15;
+
+  /// Minimum fraction of query tokens that must fuzzy-match a document:
+  /// a majority. This keeps split-term queries ("annual eggs" across two
+  /// notes) from matching anything while typo/joined queries still hit.
+  static const double semanticCoverageThreshold = 0.5;
+
+  /// Ranks [rows] by fuzzy token coverage, then semantic similarity
+  /// (title + body), keeping the view's order for ties.
+  static List<NoteRow> _semanticFilter(List<NoteRow> rows, String query) {
+    if (rows.isEmpty) {
+      return const [];
+    }
+    final index = SemanticTextIndex.build(
+      rows.map((row) => '${row.title} ${row.body}').toList(growable: false),
+    );
+    final scores = index.similarities(query);
+    final coverages = index.fuzzyCoverages(query);
+    final ranked = <({int order, double coverage, double score})>[];
+    for (var i = 0; i < rows.length; i++) {
+      if (coverages[i] > semanticCoverageThreshold) {
+        ranked.add((order: i, coverage: coverages[i], score: scores[i]));
+      }
+    }
+    ranked.sort((a, b) {
+      final byCoverage = b.coverage.compareTo(a.coverage);
+      if (byCoverage != 0) {
+        return byCoverage;
+      }
+      final byScore = b.score.compareTo(a.score);
+      return byScore != 0 ? byScore : a.order.compareTo(b.order);
+    });
+    return ranked.map((entry) => rows[entry.order]).toList(growable: false);
+  }
 
   int _nowMs() => _clock().toUtc().millisecondsSinceEpoch;
 
@@ -85,28 +122,34 @@ class DriftNotesRepository implements NotesRepository {
     final trimmedQuery = query.trim();
 
     var rows = await _queryRowsForView(view);
-    if (trimmedQuery.isNotEmpty) {
-      if (ftsQuery.isEmpty) {
-        return const [];
-      }
-      final matchRows = await _db
-          .customSelect(
-            'SELECT n.id AS id FROM notes_fts f '
-            'JOIN notes n ON n.rowid = f.rowid '
-            'WHERE notes_fts MATCH ?',
-            variables: [Variable<String>(ftsQuery)],
-            readsFrom: {_db.notes},
-          )
-          .get();
-      final allowedIds = matchRows.map((row) => row.read<String>('id')).toSet();
-      rows = rows.where((row) => allowedIds.contains(row.id)).toList();
-    }
     if (tagId != null) {
       final tagged = await (_db.select(
         _db.noteTags,
       )..where((t) => t.tagId.equals(tagId))).get();
       final taggedIds = tagged.map((row) => row.noteId).toSet();
       rows = rows.where((row) => taggedIds.contains(row.id)).toList();
+    }
+    if (trimmedQuery.isNotEmpty) {
+      var filtered = const <NoteRow>[];
+      if (ftsQuery.isNotEmpty) {
+        final matchRows = await _db
+            .customSelect(
+              'SELECT n.id AS id FROM notes_fts f '
+              'JOIN notes n ON n.rowid = f.rowid '
+              'WHERE notes_fts MATCH ?',
+              variables: [Variable<String>(ftsQuery)],
+              readsFrom: {_db.notes},
+            )
+            .get();
+        final allowedIds = matchRows
+            .map((row) => row.read<String>('id'))
+            .toSet();
+        filtered = rows.where((row) => allowedIds.contains(row.id)).toList();
+      }
+      // Semantic fallback (Phase 4): when exact FTS indexing finds nothing
+      // (typos, joined words, script variants), rank the same filtered rows
+      // by local TF-IDF cosine similarity instead of returning empty.
+      rows = filtered.isEmpty ? _semanticFilter(rows, trimmedQuery) : filtered;
     }
     if (rows.isEmpty) {
       return const [];

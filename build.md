@@ -1,13 +1,13 @@
 # Local AI Notes — Build Log
 
-**Phase 0:** COMPLETE. **Phase 1:** COMPLETE. **Phase 2:** COMPLETE. **Phase 3:** IMPLEMENTED (Voice MVP; real-device ASR verification pending; model import/URL + info guidance added 2026-12-29).
+**Phase 0:** COMPLETE. **Phase 1:** COMPLETE. **Phase 2:** COMPLETE. **Phase 3:** IMPLEMENTED (Voice MVP; real-device ASR verification pending; model import/URL + info guidance added 2026-12-29). **Phase 4:** IMPLEMENTED (Smart On-Device; real 6 GB-device intent-model check pending).
 
 - **Project root:** `F:\Opencode_Project1\AI_Notes1`
 - **Flutter app:** `F:\Opencode_Project1\AI_Notes1\app` (Android + iOS only)
-- **Roadmap copies:** `AI_Notes1\local-ai-notes-roadmap.md` and `F:\Opencode_Project1\local-ai-notes-roadmap.md` (Phase 0–3 checked; Phase 3 marked implemented with real-device ASR verification pending; original in `C:\Users\Lenovo\.opencode\plan\` untouched)
+- **Roadmap copies:** `AI_Notes1\local-ai-notes-roadmap.md` and `F:\Opencode_Project1\local-ai-notes-roadmap.md` (Phase 0–4 checked; Phase 3 implemented with real-device ASR verification pending; Phase 4 implemented with real-device intent-model check pending; original in `C:\Users\Lenovo\.opencode\plan\` untouched)
 - **Git repository:** `F:\Opencode_Project1\AI_Notes1` (branch `main`, remote `origin` = `https://github.com/Amolghayal111/local_ai_notes.git` — **private** repo under `Amolghayal111`). This file is the checkpoint.
 - **Commit policy:** after every successful build + test cycle (`dart format`, `flutter analyze`, `flutter test`, and APK build/smoke when applicable), update this `build.md` and commit + push to `origin/main`.
-- **Locked defaults:** offline-first, local-only MVP, no login, English-first, push-to-talk voice, on-demand models. `FEATURE_VOICE` now defaults to `true` (owner decision); `FEATURE_CLOUD_AI`, `FEATURE_SYNC`, and `FEATURE_LOCAL_MODEL` still default `false`. The in-memory **Voice input** switch is on by default when the flag is enabled; capture only happens while the user holds/taps the talk control.
+- **Locked defaults:** offline-first, local-only MVP, no login, English-first, push-to-talk voice, on-demand models. `FEATURE_VOICE` defaults to `true` (owner decision); `FEATURE_LOCAL_MODEL` also defaults to `true` from Phase 4 (opt out with `--dart-define=FEATURE_LOCAL_MODEL=false`) — semantic search is always local, and the downloadable intent model additionally needs the 6 GB-class RAM gate plus an explicit tap. `FEATURE_CLOUD_AI` and `FEATURE_SYNC` still default `false` (Phase 5/6). The in-memory **Voice input** switch is on by default when the flag is enabled; capture only happens while the user holds/taps the talk control.
 
 ---
 
@@ -311,6 +311,108 @@
 - **Picker cache-copy cleanup (found by the emulator run):** `file_picker` copies each picked file into `cache/file_picker/<uuid>/` and leaves it there, duplicating 74–181 MB per import. `WhisperModelStore.importModel` now deletes that cache copy after every import attempt (success or rejection; files outside the app cache are never touched). First attempt silently failed on device because the plugin reports `/data/data/<pkg>/cache/...` while path_provider reports `/data/user/0/<pkg>/cache/...` — fixed by normalizing the `/data/data/` alias before the prefix check, then re-verified on the emulator (new import's cache copy gone, model Installed, original file in Downloads untouched). The info dialog, import hint, and import-error text now also name `.gguf` packs (next bullet).
 - **TinyASR-GGUF evaluated (2026-12-29, `docs/phase3-decisions.md` §9.3):** `amx-community/TinyASR-GGUF` converts 12 TinyASR Zipformer packs to GGUF (`architecture: audiocpp`) for **audio.cpp** (Apache-2.0, main branch only — no release, no Flutter/Android binding). English pack `tinyasr-en-es-it-pt-q4_0.gguf` and Hindi pack `tinyasr-hi-mr-ur-q4_0.gguf` (hi/mr/ur) exist; there is **no single multilingual file** (per-pack, language must be given; the other 26 Zapformer packs are unsupported). The GGUF weights remain **GPL-3.0**, and whisper.cpp cannot load Zipformer/audiocpp tensors despite the `.gguf` container — so this fork **cannot be used in this app** either. Whisper catalog unchanged; revisit only under the §9.2 conditions (owner license-policy change + audio.cpp FFI port + device Hindi benchmark).
 - **Phravia strategy adopted (ideas only, clean-room) + optional cleanup implemented (2026-12-29):** Phravia — Voice Dictation (`com.omkar.voiceflow`, Omkar Vahile, closed-source; listing checked via APKPure mirror) publishes an offline multi-engine catalog (Whisper/IndicConformer/Moonshine/Parakeet/Sherpa-ONNX) with optional cleanup/punctuation. Adopted as strategy only (no code/assets): **implemented now** — Settings toggle "Clean up dictation text" (`voiceCleanupEnabled`, default on, in-memory; `settings.voice_cleanup_changed` logged with mode only) gating a rule-based `VoiceSessionController.polishTranscript` stage after the existing basic cleanup (filler-word removal, standalone-i and sentence capitalization, punctuation spacing, final period; Devanagari-safe except the period). **Multi-engine sherpa-ONNX catalog evaluated and gated, not yet linked** — sherpa_onnx 2.0.4 is Apache-2.0 with Android/iOS support, Moonshine is MIT but English-only in sherpa exports, Parakeet TDT 0.6B is CC-BY-4.0 with no Hindi in v2/v3 and heavy for the baseline tier, IndicConformer Hindi exists (MIT originals; sherpa CTC ONNX exports are unverified community conversions) — full table, integration gate (multi-file bundles, `SherpaTranscriber`, APK-size check, Dimensity/Hindi benchmark), and explicit non-adoptions (keyboard/accessibility insertion, Wear OS, BYOK cloud, 91-language claim) in `docs/phase3-decisions.md` §10. Verification: analyze clean, **175 tests passed** (4 new: polish units, cleanup-off session path, toggle widget assertions), debug APK builds, emulator: cleanup toggle renders under Voice input and switches off/on (`artifacts/phase3_cleanup_toggle.png`).
+
+---
+
+## Phase 4 — Smart On-Device (Implemented; real-device intent-model check pending)
+
+**Goal:** semantic FAQ/notes matching offline, plus a small device-gated on-device intent model with deterministic fallback. Exit: no OOM/crash in normal flows on low-RAM devices; fallback works everywhere. Cloud AI (Phase 5) and sync (Phase 6) remain off and untouched.
+
+### Delivered
+
+- **Semantic index** (`lib/domain/search/text_embedding.dart`, `SemanticTextIndex`): TF-IDF over word unigrams/bigrams + character 3/4-grams (cosine), plus `fuzzyCoverages()` — fraction of distinct query tokens whose best normalized-Levenshtein token similarity in a document is >= 0.55. Fully offline, deterministic, no download, script-agnostic (Devanagari works). Deliberately not a neural embedding yet; a future multilingual-e5/ONNX encoder can replace the index behind the same call sites.
+- **Notes search fallback** (`DriftNotesRepository`): FTS5 runs first; only when it returns nothing does the fallback rank the same view/tag-filtered rows by fuzzy coverage (strictly more than half the query tokens must fuzzy-match, `> 0.5`), then cosine. Split-term queries ("annual eggs" across two notes) still return nothing (Phase 1 behavior preserved), while typos ("insurence crd") and joined words ("insurancecard") find the intended note.
+- **FAQ semantic backstop** (`FaqMatcher`): keyword/question scoring unchanged and still dominant; boosted by `2.0 * cosine + 1.5 * fuzzyCoverage`; semantic-only acceptance at cosine >= 0.45 or coverage >= 0.6. "How do I bakup my notes?" matches the backup FAQ offline (unit-tested).
+- **Assistant note lookup fallback** (`LocalAssistantService`): exact token scoring first; on empty, semantic ranking (coverage >= 0.5) over title+body, so "open insurence card note" resolves to the intended note.
+- **Router order:** rule parser → FAQ (keyword+semantic) → intent model → fallback. The model is consulted only when rules and FAQ miss; rules/FAQ precedence is tested.
+- **Intent model** (`LlamaIntentService` over `llamadart 0.38.0`, MIT): lazily loads the downloaded GGUF, asks for one JSON-schema action (`create_note`/`search_notes`/`dial_phone`/`open_screen`/`none`), type-checks output, re-validates via `AssistantAction.validated()`. Id-free actions only; mutating/external proposals still use the Phase 2 confirmation UI. `enableThinking: false`, `maxTokens: 180`, temp 0, 30 s timeout. Every failure returns `null` = "no proposal", so rules/FAQ/fallback always remain.
+- **Model catalog** (`LocalModelCatalog`, pinned, never bundled): `unsloth/Qwen3-0.6B-GGUF` rev `50968a4468ef4233ed78cd7c3de230dd1d61a56b` (Apache-2.0; base Qwen/Qwen3-0.6B), `Qwen3-0.6B-Q4_K_M.gguf`, 396,705,472 B, SHA-256 `ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a` (re-verified via HF tree API 2026-12-31).
+- **RAM gate** (`DeviceMemoryProvider`, channel `local_ai_notes/device` → `getTotalMemoryBytes`): Android `MainActivity.kt` via `ActivityManager.MemoryInfo.totalMem`; iOS `AppDelegate.swift` via `ProcessInfo.physicalMemory` (implemented, unexercised — no macOS/Xcode). Download and service construction require >= 5,000,000,000 B detected (nominal 6 GB class); unknown RAM closes the gate. 4 GB devices get semantic search only — the model cannot OOM them.
+- **Download store** (`HttpLocalModelStore`): explicit-tap HTTPS into app-support `llm_models/` via `.part`; size+SHA-256 verified before visible-as-installed; mismatch deletes partial + throws `FormatException`; cancel/delete remove both files; `verifiedPathOrNull()` re-checks SHA-256 before load. Loopback-HTTP tests cover progress, rejection, corrupt same-size files, delete.
+- **Controller** (`LocalModelController`): checking/gateBlocked/notDownloaded/downloading/installed/failed; no auto-download; cancel cleans partial + ignores late progress (generation counter); errors map network/checksum/storage/unknown with retry.
+- **Settings UI** (`_LocalModelTile`, only when `FEATURE_LOCAL_MODEL`): gate message with detected RAM + "Needs 6 GB+" pill; else name/size/license/source, Download, progress + `% · MB of MB` + Cancel, Installed pill + delete-with-confirmation, failed + Retry. Keys: `local_model_tile`, `local_model_download_button`, `local_model_retry_button`, `local_model_cancel_button`, `local_model_delete_button`, `local_model_progress`, `confirm_delete_local_model_button`.
+- **Wiring** (`assistant_providers.dart`): `deviceMemoryProvider`, `localModelStoreProvider`, `localModelControllerProvider`, `intentModelServiceProvider` (null unless flag on + gate passes + verified file present). `LocalAssistantService.intentService` exceptions are swallowed to fallback.
+- **Flag posture:** `FeatureFlags.localModel` defaults to `true` (`FEATURE_LOCAL_MODEL=false` opts out); `FeatureFlags.disabled` forces false; `AppConfig.preview` all-off.
+- **Logging (privacy-safe):** `ai.local_model_download` (started/completed/cancelled, duration_ms), `ai.local_model_download_failed` (status = error kind), `ai.local_model_delete`, `ai.local_model_delete_failed`; metadata `feature`/`mode`/`status`/`phase`/`duration_ms` only. `LlamaIntentService` has no logger — prompts/user text/model output never leave the class.
+- **Tests:** 37 new (212 total; was 175): 7 embedding (cosine, typos, joined, Devanagari, coverage majority), 4 repo semantic, 5 real-HTTP store, 8 controller (gate/unknown-RAM/progress/cancel/retry/delete/log-privacy), 9 intent routing (proposals, id-action rejection, failure/null fallback, precedence, semantic FAQ/lookup), 4 widget (gate UI, download→installed→delete, flag-off, typo search). `pumpTestApp` gains memory/store/intent overrides with safe fakes.
+- **Docs/deps:** `docs/phase4-decisions.md` (new), `THIRD_PARTY_NOTICES.md` (`llamadart 0.38.0` MIT + `archive`/`dinja`/`image`/`posix` transitives, `http` direct, downloaded-model table), `app/README.md`, both roadmap copies, `pubspec.yaml` (`llamadart ^0.38.0`, `http ^1.7.0`).
+
+### Phase 4 files added/changed (under `app/` unless noted)
+
+| File | Change |
+|---|---|
+| `lib/domain/search/text_embedding.dart` | New `SemanticTextIndex`: TF-IDF cosine + fuzzy coverage (Levenshtein). |
+| `lib/data/repositories/drift_notes_repository.dart` | Semantic fallback in `watchNotes` when FTS finds nothing (coverage > 0.5). |
+| `lib/domain/assistant/faq_matcher.dart` | Semantic index (question+keywords+tags); boost + semantic-only acceptance. |
+| `lib/features/assistant/application/local_assistant_service.dart` | Intent router step (`_fromIntentAction`, id-free only); semantic lookup fallback. |
+| `lib/features/assistant/domain/intent_model_service.dart` | New boundary: `propose(input)`, `dispose()`. |
+| `lib/features/assistant/domain/local_model_catalog.dart` | New pinned Qwen3 spec + 5 GB RAM gate constant. |
+| `lib/features/assistant/data/llama_intent_service.dart` | New llamadart service: lazy load, JSON-schema output, defensive decode, null-on-any-failure. |
+| `lib/features/assistant/data/local_model_store.dart` | New `HttpLocalModelStore`: `.part` download, SHA-256/size verify, delete. |
+| `lib/features/assistant/data/device_memory.dart` | New `DeviceMemoryProvider` + method-channel implementation. |
+| `lib/features/assistant/application/local_model_state.dart` | New status/error enums + tile state (fraction/percent). |
+| `lib/features/assistant/application/local_model_controller.dart` | New gate/download/cancel/delete controller, privacy-safe logs. |
+| `lib/features/assistant/application/assistant_providers.dart` | New memory/store/controller/intent providers + service wiring. |
+| `lib/features/settings/presentation/settings_page.dart` | `_LocalModelTile` in AI & voice card (flag-gated). |
+| `lib/core/config/feature_flags.dart` | `localModel` defaults true; `disabled` forces false; env opt-out. |
+| `android/.../MainActivity.kt` | `local_ai_notes/device` channel: `ActivityManager` total RAM. |
+| `ios/Runner/AppDelegate.swift` | Same channel via `ProcessInfo.physicalMemory` (unverified on iOS). |
+| `pubspec.yaml`, `pubspec.lock` | `llamadart ^0.38.0`, `http ^1.7.0` (+ archive/dinja/image/posix transitives). |
+| `test/helpers/local_model_fakes.dart` | Fakes: device memory, model store (controllable stream), intent service. |
+| `test/helpers/test_app.dart` | Overrides for the three new providers in `pumpTestApp`. |
+| `test/domain/search/text_embedding_test.dart` | New: 7 embedding/coverage tests. |
+| `test/data/repositories/semantic_search_test.dart` | New: FTS-first, typo fallback, joined words, empty cases (4). |
+| `test/features/assistant/local_model_store_test.dart` | New: loopback-HTTP download/verify/reject/delete (5). |
+| `test/features/assistant/local_model_controller_test.dart` | New: gate, progress, cancel, retry, delete, privacy (8). |
+| `test/features/assistant/local_model_intent_test.dart` | New: intent routing + semantic FAQ/lookup (9). |
+| `test/features/settings/local_model_settings_flow_test.dart` | New: gate UI, download/install/delete, flag-off, typo search (4). |
+| `test/core/config/app_config_test.dart` | Defaults expect `localModel` true (disabled false). |
+| `../docs/phase4-decisions.md`, `../THIRD_PARTY_NOTICES.md`, `../local-ai-notes-roadmap.md`, `../../local-ai-notes-roadmap.md`, `README.md` | Decisions, attributions, roadmap + README updates. |
+
+### Verification
+
+| Check | Command / action | Result |
+|---|---|---|
+| Format | `dart format lib test` | Clean |
+| Analyze | `flutter analyze` | **No issues found!** |
+| Tests | `flutter test` | **212 tests passed** (175 prior + 37 new Phase 4) |
+| Android build | `flutter build apk --debug` (default flags) | Success (119.4 s) → `app-debug.apk`, 317.5 MB debug |
+| APK contents | `tar -tf app-debug.apk` | `libllamadart.so`/`libllama*.so` (arm64-v8a, armeabi-v7a, x86_64) + whisper libs; **no `.gguf`/model `.bin` bundled** |
+| Emulator — shell | `Medium_Phone` x86_64 (guest MemTotal ≈ 4.0 GB), default APK, data preserved | Cold launch OK; 4 default tabs; prior notes intact |
+| Emulator — RAM gate | Settings → On-device intent model | "about 4.1 GB RAM … Needs 6 GB+", no Download button (channel read real RAM); `llm_models/` empty |
+| Emulator — semantic search | Typed `insurence` in Notes search | Only "Doctor visit / Bring insurance card" shown; screenshot `phase4_semantic_search.png` |
+| Emulator — FAQ | Assistant backup question → Send | Offline FAQ card with Export-notes answer (keyboard autocorrected the typed typo before send; typo path is unit-tested) |
+| Emulator — fallback | Assistant "flux capacitor banana orbit" → Send | Safe fallback error card, no crash (intent null behind RAM gate) |
+| Logs | `adb logcat` filtered `E/flutter`, `FATAL EXCEPTION`, `Unhandled Exception`, `UnsatisfiedLinkError` | No matches |
+| File audit | `run-as` listing + find audio/gguf | No audio/gguf anywhere; only sqlite DB, empty `llm_models/`, prior whisper tiny model |
+
+- Artifacts in `AI_Notes1/artifacts/`: `phase4_home.png`, `phase4_settings_gate.png`, `phase4_semantic_search.png`, `phase4_assistant_faq.png`, `phase4_assistant_fallback.png`.
+- **Not verified yet:** real intent-model download/inference quality, latency, memory on a physical 6 GB+ phone (emulator correctly blocks the gate); Dimensity 6300 / 4 GB benchmark beyond "gate closed ⇒ semantic only"; iOS build/run (no macOS/Xcode).
+
+### Notes, limits, and Phase 5 handoff
+
+- **Do not start Phase 5+** (cloud gateway, sync) without explicit owner go-ahead; `FEATURE_CLOUD_AI` and `FEATURE_SYNC` remain `false`.
+- **Owner decisions pending:** (1) keep `FEATURE_LOCAL_MODEL` default-on after a real-device latency/quality check or default it off; (2) Qwen3-0.6B vs FunctionGemma-style model if proposal quality disappoints; (3) replace TF-IDF index with a downloaded neural embedder (e5-small/ONNX) if real-query quality is insufficient; (4) fold downloaded-model cleanup into Settings → Delete all local data (models currently persist until deleted in their manager pages — same open Phase 3 item); (5) physical-device + iOS verification.
+- Semantic limits: grams/Levenshtein handle typos, joined words, script variants, but not meaning (no synonyms — "cheap" won't find "affordable" without shared grams). FTS/keyword scoring runs first, so exact-match behavior is unchanged.
+- Coverage is strict majority (`> 0.5`): one-token typo queries need that token to fuzzy-match (coverage 1.0); two-token queries need both tokens in the same note.
+- The model can only propose (never execute), sees only the unmatched user message (never note content), and cannot propose delete at all. All proposals keep the Phase 2 confirmation flow.
+- Debug APK grew (~237 MB → ~318 MB): llamadart ships llama.cpp libs for all ABIs; release ABI splits carry only the device slice. No weights bundled.
+- Keep `package:material_ui/material_ui.dart`, no `sqlite3_flutter_libs`, plain `dart run build_runner build`; permissive licenses only (recorded in `THIRD_PARTY_NOTICES.md`); `AppLogger` whitelist-only (no user text/prompts/model output/note content/paths/URLs).
+
+### Emulator smoke detail (2026-12-31, `Medium_Phone` x86_64)
+
+- **Device:** AVD `hw.ramSize=2048` config, guest `MemTotal ≈ 4,006,180 kB`; the app's RAM channel reported "about 4.1 GB" in Settings, matching `/proc/meminfo` — the gate logic (`>= 5,000,000,000` B) therefore blocked correctly.
+- **Install:** `adb install -r` of the default-flag debug APK preserved existing notes (Doctor visit, Grocery list from earlier phases still listed).
+- **Cold launch:** 4 tabs by default (Notes / Voice / Assistant / Settings) — first default build where both Voice and the Phase 4 tile are visible without any `--dart-define`.
+- **Gate UI:** Settings → *On-device intent model* showed the detected-RAM message and "Needs 6 GB+" pill, with no Download button anywhere in the hierarchy dump.
+- **Semantic search:** typing `insurence` (screen captured with the typo still in the field) left only the Doctor visit card; Grocery list was filtered out by the coverage fallback.
+- **Assistant FAQ:** backup question answered from the bundled FAQ offline ("Open Settings → Export notes…"); note the emulator keyboard autocorrects typos on space, so the on-device input arrived as "backup" — the uncorrected typo path is covered by `local_model_intent_test.dart`.
+- **Assistant fallback:** gibberish input returned the standard "couldn't match" guidance card; no hang while the (absent) intent service was skipped behind the gate.
+- **Model files:** `files/llm_models/` exists but is empty; no `.gguf` was downloaded (gate) and none is bundled in the APK.
+- **Audio audit:** `find` for `*.wav`/`*.pcm`/`*.mp3`/`*.m4a` under app data returned nothing.
+- **Logs:** `adb logcat` filtered for `E/flutter`, `FATAL EXCEPTION`, `Unhandled Exception`, `UnsatisfiedLinkError` — no matches across the whole smoke session.
+- **Screenshots:** `phase4_home.png` (4 tabs + notes), `phase4_settings_gate.png` (RAM gate), `phase4_semantic_search.png` (typo search), `phase4_assistant_faq.png`, `phase4_assistant_fallback.png`.
+- **Emulator limit (expected):** with < 5 GB RAM the intent model cannot be downloaded or constructed here by design; download→install→infer is covered by fake-store widget/controller tests and the real-HTTP store tests, and still needs a physical 6 GB+ device.
 
 ---
 

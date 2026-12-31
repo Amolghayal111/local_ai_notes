@@ -14,7 +14,13 @@ parakeet native libraries for Android arm64-v8a / armeabi-v7a (and iOS).
 Runtime and model choices are documented in `docs/phase2-decisions.md` and
 `docs/phase3-decisions.md`.
 
-Last updated: 2026-12-27 (Phase 3).
+Last updated: 2026-12-31 (Phase 4).
+
+**Phase 4 status:** the optional intent model is likewise not bundled. On
+6 GB-class devices (RAM gate) the user can explicitly download the
+Apache-2.0 `Qwen3-0.6B-Q4_K_M.gguf` from Hugging Face into app storage;
+`llamadart` (MIT) provides the llama.cpp runtime. See the downloaded-model
+table below and `docs/phase4-decisions.md`.
 
 ---
 
@@ -39,6 +45,8 @@ Last updated: 2026-12-27 (Phase 3).
 | `http` (transitive, via `whisper_cpp_flutter_plus`) | 1.7.0 | BSD-3-Clause | Copyright 2014, the Dart project authors |
 | `ffi` (transitive, via `whisper_cpp_flutter_plus`) | 2.2.0 | BSD-3-Clause | Copyright 2019, the Dart project authors |
 | `crypto` (via `whisper_cpp_flutter_plus`; direct dev dependency for tests) | 3.0.8 | BSD-3-Clause | Copyright 2015, the Dart project authors |
+| `llamadart` | 0.38.0 (direct dependency, Phase 4) | MIT | Copyright (c) 2024 Jhin Lee. Flutter/Dart llama.cpp bindings used only for the optional on-device intent model (GGUF load + JSON-schema structured output). Transitive: `archive` 4.8.3 (MIT), `dinja` 1.3.4 (MIT), `image` 4.15.1 (MIT), `posix` 6.5.4 (MIT), plus shared `ffi`/`http`/`crypto`/`path` above. |
+| `http` (direct dependency, Phase 4; also transitive via plugins above) | 1.7.0 | BSD-3-Clause | Copyright 2014, the Dart project authors. Used by the intent-model downloader (`HttpLocalModelStore`). |
 
 Notes:
 
@@ -89,6 +97,25 @@ pinned in `app/lib/features/voice/domain/voice_model.dart`:
 Sizes, SHA-256 values, and license tags were checked on 2026-12-27; re-verify
 before changing the pinned revision or host.
 
+## Downloaded intent model (not bundled, Phase 4)
+
+When the user taps **Download model** in Settings → *On-device intent model*
+(only on 6 GB-class devices passing the RAM gate, and only with
+`FEATURE_LOCAL_MODEL` enabled), the app fetches over HTTPS from Hugging
+Face, verifies size + SHA-256, and stores the file in app-private
+`llm_models/` storage:
+
+- Repository: `https://huggingface.co/unsloth/Qwen3-0.6B-GGUF` (Apache-2.0)
+- Revision: `50968a4468ef4233ed78cd7c3de230dd1d61a56b`
+- Base model: Qwen/Qwen3-0.6B (Apache-2.0)
+- Attribution shown in the app: `License: Apache-2.0 · Source: unsloth/Qwen3-0.6B-GGUF`
+
+| File | Size (bytes) | SHA-256 | Use |
+|---|---|---|---|
+| `Qwen3-0.6B-Q4_K_M.gguf` | 396,705,472 | `ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a` | Optional on-device intent proposals (schema-validated, confirm-before-execute) |
+
+Size/SHA-256 re-verified against the Hugging Face tree API on 2026-12-31.
+
 ## Development-only dependencies (not shipped in the app)
 
 | Package | Version | License | Copyright / project |
@@ -116,7 +143,10 @@ build. License tags were checked on 2026-12-26 (and 2026-12-27 for whisper
 items) and must be re-verified before adoption:
 
 - llama.cpp (MIT), ONNX Runtime (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx
-  (Apache-2.0) — candidate runtimes, not linked. whisper.cpp and ggml are
+  (Apache-2.0) — candidate runtimes. **Update (Phase 4, 2026-12-31):**
+  llama.cpp is now linked through `llamadart 0.38.0` (MIT) for the optional
+  intent model only; ONNX Runtime/LiteRT-LM/sherpa-onnx remain unlinked.
+  whisper.cpp and ggml are
   linked only through `whisper_cpp_flutter_plus` in Phase 3. Re-evaluated
   2026-12-29 for a Phravia-style multi-engine catalog (Moonshine MIT
   English-only sherpa exports; Parakeet TDT 0.6B CC-BY-4.0, no Hindi in
@@ -124,12 +154,13 @@ items) and must be re-verified before adoption:
   exports) — integration gated on multi-file bundle support and a device
   benchmark; see `docs/phase3-decisions.md` §10. Phravia itself is a
   closed-source reference app: strategy/ideas only, no code or assets.
-- `llamadart` (MIT), `llama_cpp_dart` (MIT), `flutter_gemma` (MIT),
-  `onnxruntime` (MIT), `flutter_onnxruntime` (MIT) — candidate Flutter
-  packages, not added.
-- Qwen3 models (Apache-2.0), `intfloat/multilingual-e5-small` (MIT), Gemma 4
-  E2B (Apache-2.0 as tagged on Hugging Face), SmolLM3-3B (Apache-2.0) —
-  candidate models, not downloaded.
+- `llama_cpp_dart` (MIT), `flutter_gemma` (MIT), `onnxruntime` (MIT),
+  `flutter_onnxruntime` (MIT) — candidate Flutter packages, not added.
+  (`llamadart` was added in Phase 4; see the runtime table above.)
+- `intfloat/multilingual-e5-small` (MIT), Gemma 4 E2B (Apache-2.0 as tagged
+  on Hugging Face), SmolLM3-3B (Apache-2.0) — candidate models, not
+  downloaded. (Qwen3-0.6B Q4_K_M GGUF **is** the Phase 4 intent model; see
+  the downloaded-model table above.)
 - `whisper_flutter_new` (GPL-3.0), `whisper_ggml` (LGPL-3.0 via ffmpeg-kit),
   Meta MMS ASR (CC-BY-NC), and model families tagged `other` (LFM2.5) or
   `gemma` (EmbeddingGemma) — require review or are excluded under the

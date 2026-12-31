@@ -2,16 +2,20 @@
 
 Offline-first, privacy-first notes for Android and iOS.
 
-**Status:** Phase 0 (foundation), Phase 1 (Local Notes MVP), and Phase 2
-(Local Assistant) are complete. Phase 3 (Voice MVP) is implemented behind
-`FEATURE_VOICE` (on by default); automated tests, emulator model-manager smoke
-checks, and real on-device whisper.cpp transcription all pass. Spoken-audio
-accuracy still needs a physical device with a real mic. See [`../build.md`](../build.md) for the phase
+**Status:** Phase 0 (foundation), Phase 1 (Local Notes MVP), Phase 2
+(Local Assistant), Phase 3 (Voice MVP, behind `FEATURE_VOICE`, on by
+default), and Phase 4 (Smart On-Device: semantic search/FAQ matching +
+optional RAM-gated on-device intent model behind `FEATURE_LOCAL_MODEL`, on
+by default) are implemented. Automated tests, emulator smoke checks, and
+real on-device whisper.cpp transcription pass. Spoken-audio accuracy and
+intent-model inference quality/latency still need a physical device. See
+[`../build.md`](../build.md) for the phase
 summaries, [`../local-ai-notes-roadmap.md`](../local-ai-notes-roadmap.md)
 for the roadmap, [`../docs/phase2-decisions.md`](../docs/phase2-decisions.md)
-for engine/tier/license research and the clean-room policy, and
+for engine/tier/license research and the clean-room policy,
 [`../docs/phase3-decisions.md`](../docs/phase3-decisions.md) for the Phase 3
-voice decisions, model catalog, and pending verifications.
+voice decisions, and [`../docs/phase4-decisions.md`](../docs/phase4-decisions.md)
+for the Phase 4 semantic/intent-model decisions and pending verifications.
 
 ## What works now
 
@@ -22,9 +26,10 @@ voice decisions, model catalog, and pending verifications.
   from Settings, plus confirmed "Delete all local data".
 - Outbox events recorded in the same transaction as every note mutation
   (local-only; no sync worker exists yet).
-- **Local Assistant** (fully offline, deterministic — no model or network):
+- **Local Assistant** (fully offline — no network; rule parser + bundled FAQ,
+  with an optional on-device intent model in Phase 4):
   - Ask common questions from the bundled 19-entry FAQ (keyword/token
-    matching) or say `help`.
+    matching plus a Phase 4 semantic TF-IDF/fuzzy backstop) or say `help`.
   - Commands: create note, rename/append/delete note, search notes,
     summarize a note (extractive only), open a note or screen
     (notes, pinned, archived, trash, settings, assistant), and dial a
@@ -76,8 +81,25 @@ voice decisions, model catalog, and pending verifications.
   - Notes-only; no audio is retained after a take. Friendly notices cover
     no model, permission denied, short takes, silence, mic errors, failed
     transcription, and a vanished/corrupt model file.
-- `FEATURE_VOICE` defaults to `true`; `FEATURE_LOCAL_MODEL`, `FEATURE_CLOUD_AI`,
-  and `FEATURE_SYNC` remain off by default. No model files are bundled.
+- **Smart search (Phase 4, always on, no download):** exact FTS5/token
+  matching still runs first everywhere. When it finds nothing, a local
+  TF-IDF + fuzzy-token index ranks your notes (and a typo query like
+  "insurence" still finds the insurance note), backs up FAQ matching
+  ("How do I bakup my notes?"), and helps the assistant resolve note names
+  with typos. Works offline and for Hindi/Devanagari text.
+- **Optional on-device intent model (Phase 4):** Settings → *On-device
+  intent model* (only with `FEATURE_LOCAL_MODEL`, on by default). On
+  6 GB-class phones (5 GB+ detected RAM) you can explicitly download the
+  Qwen3-0.6B Q4 intent model (378 MB, Apache-2.0, SHA-256 verified); on
+  smaller phones the tile explains the gate and smart search still works.
+  When installed, the model is consulted only after rules and FAQ miss; it
+  may propose one validated `create_note` / `search_notes` /
+  `dial_phone` / `open_screen` action, always shown for your confirmation,
+  and any failure silently falls back to rules/FAQ. Delete it any time.
+- `FEATURE_VOICE` and `FEATURE_LOCAL_MODEL` default to `true` (opt out with
+  `--dart-define=FEATURE_VOICE=false` / `FEATURE_LOCAL_MODEL=false`);
+  `FEATURE_CLOUD_AI` and `FEATURE_SYNC` remain off by default. No model
+  files are bundled.
 - Not yet verified: spoken-audio accuracy on a physical device (the emulator
   mic is silent) and the Dimensity 6300 / Hindi benchmark; iOS builds require
   macOS/Xcode. The x86_64 emulator exercises the model manager, download,
@@ -94,13 +116,14 @@ flutter test
 flutter run
 ```
 
-Build-time flags (all AI/cloud/sync features default off):
+Build-time flags (voice and the Phase 4 local model default **on**; cloud
+and sync default off):
 
 ```powershell
-flutter run --dart-define=APP_ENV=dev --dart-define=FEATURE_VOICE=false
+flutter run --dart-define=APP_ENV=dev --dart-define=FEATURE_VOICE=false --dart-define=FEATURE_LOCAL_MODEL=false
 ```
 
-To try the Voice MVP UI, build with the flag on:
+To try the Voice MVP UI, build with the flag on (or just the default build):
 
 ```powershell
 flutter run --dart-define=FEATURE_VOICE=true
@@ -124,13 +147,13 @@ flutter run --dart-define=HELP_PHONE_NUMBER="+91 98765 43210"
 flutter test
 ```
 
-175 tests total. Suites cover schema v1 + FTS triggers, FTS query building,
+212 tests total. Suites cover schema v1 + FTS triggers, FTS query building,
 repository CRUD/search/trash/outbox/backup/persistence, widget flows (search,
 filters, autosave, card actions, settings backup/import/delete, shell
 navigation), the Phase 2 assistant (strict action schema, rule parser, FAQ
 catalog + matcher, extractive summarizer, local assistant service, controller
-confirm/cancel/undo/supersede/failure/log safety, and widget flows), and the
-Phase 3 voice MVP:
+confirm/cancel/undo/supersede/failure/log safety, and widget flows), the
+Phase 4 smart features, and the Phase 3 voice MVP:
 
 - `voice_model_store_test.dart` — catalog pinning and a real download against
   a local HTTP server (progress, SHA-256 verify/mismatch, resume, delete,
@@ -149,6 +172,15 @@ Phase 3 voice MVP:
   save flow, notices, in-flight cancel, multilingual model switch, the
   side-by-side import/URL selector, import success/rejection, custom-URL
   HTTPS validation, info-button dialogs, and per-model capability lines.
+- Phase 4: `text_embedding_test.dart` (TF-IDF cosine + fuzzy coverage,
+  typos/joined words, Devanagari), `semantic_search_test.dart` (repository
+  fallback), `local_model_store_test.dart` (real loopback-HTTP download,
+  SHA-256/size verification, corrupt-file rejection, delete),
+  `local_model_controller_test.dart` (RAM gate, progress, cancel cleanup,
+  retry, log privacy), `local_model_intent_test.dart` (intent proposals,
+  id-action rejection, failure fallback, rules/FAQ precedence, semantic
+  FAQ/lookup backstops), and `local_model_settings_flow_test.dart` (gate
+  message, download → installed → delete, flag-off hiding, typo search).
 - Native whisper.cpp inference itself is not executed in unit/widget tests
   (fakes are used); device verification is tracked in
   `../docs/phase3-decisions.md` §6.

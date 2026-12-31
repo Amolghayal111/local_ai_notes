@@ -12,5 +12,18 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let viewController = engineBridge.pluginRegistry as? FlutterViewController {
+      let channel = FlutterMethodChannel(
+        name: "local_ai_notes/device",
+        binaryMessenger: viewController.engine.binaryMessenger
+      )
+      channel.setMethodCallHandler { call, result in
+        if call.method == "getTotalMemoryBytes" {
+          result(NSNumber(value: ProcessInfo.processInfo.physicalMemory))
+        } else {
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
   }
 }

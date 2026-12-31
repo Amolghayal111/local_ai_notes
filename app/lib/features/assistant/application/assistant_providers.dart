@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/app_providers.dart';
@@ -5,7 +7,14 @@ import '../../../core/services/phone_dialer.dart';
 import '../../../data/assistant/faq_repository.dart';
 import '../../../data/providers/notes_providers.dart';
 import '../../../domain/assistant/faq_matcher.dart';
+import '../data/device_memory.dart';
+import '../data/llama_intent_service.dart';
+import '../data/local_model_store.dart';
+import '../domain/intent_model_service.dart';
+import '../domain/local_model_catalog.dart';
 import 'local_assistant_service.dart';
+import 'local_model_controller.dart';
+import 'local_model_state.dart';
 
 /// Bundled offline FAQ source. Tiny JSON asset only; no model downloads.
 final faqRepositoryProvider = Provider<FaqRepository>((ref) {
@@ -23,17 +32,67 @@ final phoneDialerProvider = Provider<PhoneDialer>((ref) {
   return const UrlLauncherPhoneDialer();
 });
 
+/// Total-device-RAM lookup for the Phase 4 intent-model gate.
+final deviceMemoryProvider = Provider<DeviceMemoryProvider>((ref) {
+  return MethodChannelDeviceMemoryProvider();
+});
+
+/// App-storage store for the downloaded intent-model GGUF file.
+final localModelStoreProvider = Provider<LocalModelStore>((ref) {
+  final store = HttpLocalModelStore();
+  ref.onDispose(() => unawaited(store.dispose()));
+  return store;
+});
+
+/// Intent-model download/gate controller (Phase 4).
+final localModelControllerProvider =
+    NotifierProvider<LocalModelController, LocalModelState>(
+      LocalModelController.new,
+    );
+
+/// Optional on-device intent model. Constructed only when the
+/// `FEATURE_LOCAL_MODEL` build flag is on, the device clears the RAM
+/// gate, and a verified model file is present; otherwise `null` and the
+/// deterministic router is used unchanged.
+final intentModelServiceProvider = FutureProvider<IntentModelService?>((
+  ref,
+) async {
+  final config = ref.watch(appConfigProvider);
+  if (!config.features.localModel) {
+    return null;
+  }
+  final memory = await ref.watch(deviceMemoryProvider).totalMemoryBytes();
+  if (memory == null || memory < LocalModelCatalog.minTotalMemoryBytes) {
+    return null;
+  }
+  final String? path;
+  try {
+    path = await ref.watch(localModelStoreProvider).verifiedPathOrNull();
+  } catch (_) {
+    return null;
+  }
+  if (path == null) {
+    return null;
+  }
+  final service = LlamaIntentService(path);
+  ref.onDispose(() => unawaited(service.dispose()));
+  return service;
+});
+
 /// Deterministic local assistant service wired to the local repository and
-/// bundled FAQ. No network or on-device model is involved in Phase 2.
+/// bundled FAQ, with the optional Phase 4 intent model consulted only
+/// after rules and FAQ miss.
 final localAssistantServiceProvider = FutureProvider<LocalAssistantService>((
   ref,
 ) async {
   final repository = await ref.watch(notesRepositoryProvider.future);
   final faqMatcher = await ref.watch(faqMatcherProvider.future);
+  final intentService = await ref.watch(intentModelServiceProvider.future);
   final config = ref.watch(appConfigProvider);
   return LocalAssistantService(
     repository: repository,
     faqMatcher: faqMatcher,
     helpPhoneNumber: config.helpPhoneNumber,
+    intentService: intentService,
   );
 });

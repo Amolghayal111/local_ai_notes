@@ -5,6 +5,8 @@ import '../../../domain/assistant/faq_matcher.dart';
 import '../../../domain/assistant/rule_parser.dart';
 import '../../../domain/entities/note.dart';
 import '../../../domain/repositories/notes_repository.dart';
+import '../../../domain/search/text_embedding.dart';
+import '../domain/intent_model_service.dart';
 
 /// One FAQ match from the bundled guide.
 class _FaqHit {
@@ -18,23 +20,29 @@ class _FaqHit {
 ///
 /// Router order in this build:
 /// 1. Rule/command parser ([RuleParser]).
-/// 2. Bundled FAQ keyword matcher ([FaqMatcher]).
-/// 3. Fallback with suggestions.
+/// 2. Bundled FAQ matcher ([FaqMatcher], keyword + semantic).
+/// 3. Optional on-device intent model ([IntentModelService], Phase 4;
+///    only when built-in, gate-passing, and downloaded).
+/// 4. Fallback with suggestions.
 ///
-/// It never calls a network, model, or plugin. Mutating actions are returned as
-/// validated proposals; the controller executes them only after confirmation.
+/// No network is ever used. Mutating actions are returned as validated
+/// proposals; the controller executes them only after confirmation.
 class LocalAssistantService {
   LocalAssistantService({
     required this.repository,
     required this.faqMatcher,
     String helpPhoneNumber = '',
     this.parser = const RuleParser(),
+    this.intentService,
   }) : _helpPhoneNumber = helpPhoneNumber.trim();
 
   final NotesRepository repository;
   final FaqMatcher faqMatcher;
   final String _helpPhoneNumber;
   final RuleParser parser;
+
+  /// Optional Phase 4 intent model; `null` in deterministic-only builds.
+  final IntentModelService? intentService;
 
   static const int maxResults = 5;
 
@@ -83,7 +91,7 @@ class LocalAssistantService {
 
     final command = parser.parse(text);
     if (command == null) {
-      return _faqOrFallback(text);
+      return await _faqOrFallback(text);
     }
 
     switch (command) {
@@ -122,7 +130,7 @@ class LocalAssistantService {
     return AssistantReply(text: message, kind: AssistantReplyKind.error);
   }
 
-  AssistantReply _faqOrFallback(String input) {
+  Future<AssistantReply> _faqOrFallback(String input) async {
     final hit = _findFaq(input);
     if (hit != null) {
       return AssistantReply(
@@ -131,11 +139,69 @@ class LocalAssistantService {
         faqQuestion: hit.question,
       );
     }
+    final intent = intentService;
+    if (intent != null) {
+      AssistantAction? action;
+      try {
+        action = await intent.propose(input);
+      } catch (_) {
+        action = null;
+      }
+      if (action != null) {
+        final reply = await _fromIntentAction(action);
+        if (reply != null) {
+          return reply;
+        }
+      }
+    }
     return _error(
       "I couldn't match that to a command or an offline guide entry yet. "
       'Say "help" to see commands, or ask about privacy, backup, offline '
       'use, tags, search, voice, or supported devices.',
     );
+  }
+
+  /// Routes a validated intent-model action through the same handlers as
+  /// rule-parsed commands. Only id-free actions can arrive here (enforced
+  /// by [IntentModelService] implementations); anything else is ignored.
+  Future<AssistantReply?> _fromIntentAction(AssistantAction action) async {
+    switch (action.type) {
+      case AssistantActionType.createNote:
+        final title = action.title ?? '';
+        if (title.trim().isEmpty) {
+          return null;
+        }
+        try {
+          final validated = AssistantAction.createNote(
+            title: title,
+            body: action.body ?? '',
+            tags: action.tags,
+          ).validated();
+          return AssistantReply(
+            text: 'Create a new note? Review it below and confirm.',
+            kind: AssistantReplyKind.actionProposal,
+            action: validated,
+          );
+        } on ActionSchemaException {
+          return null;
+        }
+      case AssistantActionType.searchNotes:
+        final query = action.query ?? '';
+        return query.trim().isEmpty ? null : _searchNotes(query);
+      case AssistantActionType.dialPhone:
+        final phone = action.phoneNumber ?? '';
+        return phone.trim().isEmpty
+            ? null
+            : _dial(help: false, phoneNumber: phone);
+      case AssistantActionType.openScreen:
+        final screen = action.screen;
+        return screen == null ? null : _openScreen(screen);
+      case AssistantActionType.updateNote:
+      case AssistantActionType.appendToNote:
+      case AssistantActionType.deleteNote:
+      case AssistantActionType.summarizeNote:
+        return null;
+    }
   }
 
   AssistantReply _faqReply(String query, {required bool explicit}) {
@@ -450,6 +516,31 @@ class LocalAssistantService {
       }
       return a.order.compareTo(b.order);
     });
+    if (scored.isEmpty) {
+      // Semantic fallback (Phase 4): exact/token scoring missed (typo or
+      // joined words); rank by TF-IDF cosine over title+body instead.
+      final index = SemanticTextIndex.build(
+        entries
+            .map((entry) => '${entry.note.displayTitle} ${entry.note.body}')
+            .toList(growable: false),
+      );
+      final similarities = index.similarities(query);
+      final coverages = index.fuzzyCoverages(query);
+      final semantic = <({NoteWithTags entry, double score, int order})>[];
+      for (var i = 0; i < entries.length; i += 1) {
+        if (coverages[i] >= 0.5) {
+          semantic.add((entry: entries[i], score: similarities[i], order: i));
+        }
+      }
+      semantic.sort((a, b) {
+        final byScore = b.score.compareTo(a.score);
+        return byScore != 0 ? byScore : a.order.compareTo(b.order);
+      });
+      return _NoteLookup(
+        entries: List.unmodifiable(semantic.map((result) => result.entry)),
+        query: query,
+      );
+    }
     return _NoteLookup(
       entries: List.unmodifiable(scored.map((result) => result.entry)),
       query: query,
