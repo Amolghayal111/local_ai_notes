@@ -1,9 +1,13 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 part 'app_database.g.dart';
 
@@ -116,11 +120,117 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// Opens the on-device database file in a background isolate.
+  ///
+  /// The file is encrypted at rest with SQLCipher (see the `sqlite3`
+  /// build hook in pubspec.yaml) using a random 32-byte key held in
+  /// secure storage. Existing plaintext databases are migrated in
+  /// place (verified before the original is replaced). If secure
+  /// storage is unavailable (e.g. desktop dev), falls back to a plain
+  /// file so the app still starts.
   static Future<AppDatabase> open() async {
     final directory = await getApplicationSupportDirectory();
     await directory.create(recursive: true);
     final file = File(p.join(directory.path, 'local_ai_notes.sqlite'));
-    return AppDatabase(NativeDatabase.createInBackground(file));
+    String? key;
+    try {
+      key = await _loadOrCreateEncryptionKey();
+      await migratePlaintextToEncrypted(file, key);
+    } catch (_) {
+      key = null;
+    }
+    final encryptionKey = key;
+    return AppDatabase(
+      NativeDatabase.createInBackground(
+        file,
+        setup: encryptionKey == null
+            ? null
+            : (database) {
+                database.execute("PRAGMA key = \"x'$encryptionKey\"");
+              },
+      ),
+    );
+  }
+
+  static const String _encryptionKeyStorageKey = 'notes_db_key_v1';
+
+  static Future<String> _loadOrCreateEncryptionKey() async {
+    const storage = FlutterSecureStorage();
+    final existing = await storage.read(key: _encryptionKeyStorageKey);
+    if (existing != null && existing.length == 64) {
+      return existing;
+    }
+    final random = Random.secure();
+    final key = List<int>.generate(
+      32,
+      (_) => random.nextInt(256),
+    ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    await storage.write(key: _encryptionKeyStorageKey, value: key);
+    return key;
+  }
+
+  /// Migrates a plaintext SQLite [file] to an encrypted copy in place
+  /// using SQLCipher export. No-op when the file is missing or already
+  /// encrypted. The original is kept until the encrypted copy verifies.
+  @visibleForTesting
+  static Future<void> migratePlaintextToEncrypted(
+    File file,
+    String hexKey,
+  ) async {
+    if (!await file.exists()) {
+      return;
+    }
+    final raf = await file.open();
+    final List<int> header;
+    try {
+      header = await raf.read(16);
+    } finally {
+      await raf.close();
+    }
+    const plainHeader = 'SQLite format 3';
+    final isPlain =
+        header.length >= plainHeader.length &&
+        String.fromCharCodes(header.sublist(0, plainHeader.length)) ==
+            plainHeader;
+    if (!isPlain) {
+      return;
+    }
+    final tmp = File('${file.path}.encrypted.tmp');
+    if (await tmp.exists()) {
+      await tmp.delete();
+    }
+    String literal(String value) => value.replaceAll("'", "''");
+    final db = sqlite3.open(file.path);
+    try {
+      db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+      db.execute(
+        "ATTACH DATABASE '${literal(tmp.path)}' AS encrypted "
+        "KEY \"x'$hexKey\"",
+      );
+      db.execute("SELECT sqlcipher_export('encrypted')");
+      db.execute('DETACH DATABASE encrypted');
+    } finally {
+      db.close();
+    }
+    // Verify the encrypted copy opens with the key before swapping it in.
+    final check = sqlite3.open(tmp.path);
+    try {
+      check.execute("PRAGMA key = \"x'$hexKey\"");
+      final rows = check.select(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'notes'",
+      );
+      if (rows.isEmpty) {
+        throw StateError('Encrypted database verification failed');
+      }
+    } finally {
+      check.close();
+    }
+    final backup = File('${file.path}.plain.bak');
+    if (await backup.exists()) {
+      await backup.delete();
+    }
+    await file.rename(backup.path);
+    await tmp.rename(file.path);
+    await backup.delete();
   }
 
   /// In-memory database for tests.

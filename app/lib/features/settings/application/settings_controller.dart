@@ -28,6 +28,26 @@ class SettingsController extends Notifier<SettingsState> {
     });
   }
 
+  void setAutoCheckUpdates(bool enabled) {
+    if (state.autoCheckUpdates == enabled) {
+      return;
+    }
+    state = state.copyWith(autoCheckUpdates: enabled);
+    ref.read(appLoggerProvider).info('settings.update_check_changed', {
+      'mode': enabled ? 'on' : 'off',
+    });
+  }
+
+  void setAutoInstallUpdates(bool enabled) {
+    if (state.autoInstallUpdates == enabled) {
+      return;
+    }
+    state = state.copyWith(autoInstallUpdates: enabled);
+    ref.read(appLoggerProvider).info('settings.auto_install_changed', {
+      'mode': enabled ? 'on' : 'off',
+    });
+  }
+
   void setAiMode(AiMode mode) {
     if (state.aiMode == mode) {
       return;

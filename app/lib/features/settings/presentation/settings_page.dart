@@ -1,4 +1,7 @@
 import 'package:flutter/services.dart';
+
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,11 +11,14 @@ import '../../../core/config/app_config.dart';
 import '../../../core/config/feature_flags.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/router/app_routes.dart';
+import '../../../core/services/app_permissions.dart';
 import '../../../core/widgets/status_pill.dart';
 import '../../../data/providers/notes_providers.dart';
 import '../../../domain/entities/backup.dart';
+import '../application/backup_providers.dart';
 import '../application/settings_controller.dart';
 import '../domain/settings_state.dart';
+import 'app_update_dialog.dart';
 
 /// Settings: feature-gated AI controls plus local backup and data tools.
 class SettingsPage extends ConsumerStatefulWidget {
@@ -22,8 +28,76 @@ class SettingsPage extends ConsumerStatefulWidget {
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends ConsumerState<SettingsPage> {
+class _SettingsPageState extends ConsumerState<SettingsPage>
+    with WidgetsBindingObserver {
   bool _busy = false;
+  bool _checkingUpdate = false;
+  Map<AppPermission, bool> _permissionStatuses = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadPermissionStatuses();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadPermissionStatuses();
+    }
+  }
+
+  Future<void> _loadPermissionStatuses() async {
+    final statuses = await ref.read(appPermissionsProvider).statuses();
+    if (mounted) {
+      setState(() => _permissionStatuses = statuses);
+    }
+  }
+
+  Future<void> _onPermissionAction(
+    AppPermission permission,
+    bool granted,
+  ) async {
+    final service = ref.read(appPermissionsProvider);
+    if (granted || permission == AppPermission.installApps) {
+      // Revoking (or the special install permission) happens in system
+      // settings; statuses refresh when the user returns.
+      await service.openSettings();
+      return;
+    }
+    final nowGranted = await service.request(permission);
+    await _loadPermissionStatuses();
+    if (!nowGranted && mounted) {
+      _notify(
+        '${permission.label} not granted. You can allow it in system '
+        'settings.',
+      );
+    }
+  }
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdate) {
+      return;
+    }
+    setState(() => _checkingUpdate = true);
+    final info = await ref.read(appUpdateServiceProvider).checkForUpdate();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _checkingUpdate = false);
+    if (info == null) {
+      _notify('You are up to date (v${AppConfig.appVersion}).');
+      return;
+    }
+    await showUpdateDialog(context, ref, info);
+  }
 
   void _notify(String message) {
     final messenger = ScaffoldMessenger.of(context);
@@ -55,6 +129,37 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
+  Widget _permissionTile(AppPermission permission) {
+    final granted = _permissionStatuses[permission] ?? false;
+    final icon = switch (permission) {
+      AppPermission.microphone => Icons.mic_none_outlined,
+      AppPermission.notifications => Icons.notifications_outlined,
+      AppPermission.installApps => Icons.install_mobile_outlined,
+      AppPermission.vibrate => Icons.vibration_outlined,
+      AppPermission.internet => Icons.wifi_outlined,
+    };
+    return ListTile(
+      key: ValueKey('permission_tile_${permission.wireName}'),
+      leading: Icon(icon),
+      title: Text(permission.label),
+      subtitle: Text(
+        '${permission.description} · '
+        '${granted ? 'Granted' : 'Not granted'}',
+      ),
+      trailing: granted
+          ? TextButton(
+              key: ValueKey('permission_revoke_${permission.wireName}'),
+              onPressed: () => _onPermissionAction(permission, true),
+              child: const Text('Revoke'),
+            )
+          : FilledButton.tonal(
+              key: ValueKey('permission_grant_${permission.wireName}'),
+              onPressed: () => _onPermissionAction(permission, false),
+              child: const Text('Grant'),
+            ),
+    );
+  }
+
   Future<void> _exportNotes() async {
     if (_busy) {
       return;
@@ -78,6 +183,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
     setState(() => _busy = false);
+    // Primary path: save the backup JSON to a real file (user picks
+    // where via the system save dialog). Copy-to-clipboard below stays
+    // as the fallback when the save is cancelled or unavailable.
+    var savedToFile = false;
+    try {
+      savedToFile = await ref
+          .read(backupFilePickerProvider)
+          .saveJsonFile(
+            'local-ai-notes-backup.json',
+            Uint8List.fromList(utf8.encode(json)),
+          );
+    } catch (_) {
+      savedToFile = false;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (savedToFile) {
+      _notify('Backup JSON saved to file');
+      return;
+    }
     await showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -148,7 +274,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
     final request = await showDialog<_ImportRequest>(
       context: context,
-      builder: (_) => const _ImportDialog(),
+      builder: (_) => _ImportDialog(
+        onPickFile: () => ref.read(backupFilePickerProvider).pickJsonContent(),
+      ),
     );
     if (request == null || !mounted) {
       return;
@@ -483,6 +611,59 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ),
             ),
+            const _SectionLabel('App updates'),
+            Card(
+              key: const ValueKey('app_updates_card'),
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    key: const ValueKey('update_auto_check_switch'),
+                    secondary: const Icon(Icons.system_update_outlined),
+                    title: const Text('Check for updates automatically'),
+                    subtitle: const Text(
+                      'On app start, check GitHub Releases for a newer '
+                      'version.',
+                    ),
+                    value: settings.autoCheckUpdates,
+                    onChanged: controller.setAutoCheckUpdates,
+                  ),
+                  const Divider(),
+                  SwitchListTile(
+                    key: const ValueKey('update_auto_install_switch'),
+                    secondary: const Icon(Icons.download_done_outlined),
+                    title: const Text('Install updates automatically'),
+                    subtitle: const Text(
+                      'Download and open the installer when an update is '
+                      'found. Android still asks you to confirm.',
+                    ),
+                    value: settings.autoInstallUpdates,
+                    onChanged: controller.setAutoInstallUpdates,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton.tonalIcon(
+                        key: const ValueKey('check_updates_button'),
+                        onPressed: _checkingUpdate ? null : _checkForUpdates,
+                        icon: _checkingUpdate
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.refresh),
+                        label: Text(
+                          _checkingUpdate ? 'Checking…' : 'Check for updates',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const _SectionLabel('Developer'),
             Card(
               key: const ValueKey('developer_card'),
@@ -572,6 +753,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ),
             ),
+            const _SectionLabel('Phone & permissions'),
+            Card(
+              key: const ValueKey('permissions_card'),
+              child: Column(
+                children: [
+                  for (var i = 0; i < AppPermission.values.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    _permissionTile(AppPermission.values[i]),
+                  ],
+                  const Divider(),
+                  ListTile(
+                    leading: const Icon(Icons.refresh),
+                    title: const Text('Refresh statuses'),
+                    subtitle: const Text(
+                      'Re-reads granted/not-granted for every permission.',
+                    ),
+                    onTap: _loadPermissionStatuses,
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -587,7 +789,11 @@ class _ImportRequest {
 }
 
 class _ImportDialog extends StatefulWidget {
-  const _ImportDialog();
+  const _ImportDialog({this.onPickFile});
+
+  /// Loads backup JSON text from a picked file, or returns null when
+  /// the user cancels. Null when file picking is unavailable.
+  final Future<String?> Function()? onPickFile;
 
   @override
   State<_ImportDialog> createState() => _ImportDialogState();
@@ -602,6 +808,27 @@ class _ImportDialogState extends State<_ImportDialog> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickFile() async {
+    final pick = widget.onPickFile;
+    if (pick == null) {
+      return;
+    }
+    String? content;
+    try {
+      content = await pick();
+    } catch (_) {
+      content = null;
+    }
+    if (!mounted || content == null) {
+      return;
+    }
+    final pickedContent = content;
+    setState(() {
+      _controller.text = pickedContent;
+      _error = null;
+    });
   }
 
   void _submit() {
@@ -621,42 +848,53 @@ class _ImportDialogState extends State<_ImportDialog> {
       title: const Text('Import backup'),
       content: SizedBox(
         width: double.maxFinite,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Paste the JSON text from an earlier export. Nothing is '
-              'uploaded.',
-              style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('import_json_field'),
-              controller: _controller,
-              maxLines: 6,
-              onChanged: (_) {
-                if (_error != null) {
-                  setState(() => _error = null);
-                }
-              },
-              decoration: InputDecoration(
-                border: const OutlineInputBorder(),
-                hintText: 'Paste backup JSON here',
-                errorText: _error,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Paste the JSON text from an earlier export. Nothing is '
+                'uploaded.',
+                style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
               ),
-            ),
-            SwitchListTile(
-              key: const ValueKey('import_replace_switch'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Replace notes with the same ID'),
-              subtitle: const Text(
-                'Off: existing notes are skipped. On: they are overwritten.',
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('import_json_field'),
+                controller: _controller,
+                maxLines: 6,
+                onChanged: (_) {
+                  if (_error != null) {
+                    setState(() => _error = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  hintText: 'Paste backup JSON here',
+                  errorText: _error,
+                ),
               ),
-              value: _replaceExisting,
-              onChanged: (value) => setState(() => _replaceExisting = value),
-            ),
-          ],
+              if (widget.onPickFile != null) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  key: const ValueKey('import_file_button'),
+                  onPressed: _pickFile,
+                  icon: const Icon(Icons.folder_open_outlined),
+                  label: const Text('Import from JSON file'),
+                ),
+              ],
+              SwitchListTile(
+                key: const ValueKey('import_replace_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Replace notes with the same ID'),
+                subtitle: const Text(
+                  'Off: existing notes are skipped. On: they are overwritten.',
+                ),
+                value: _replaceExisting,
+                onChanged: (value) => setState(() => _replaceExisting = value),
+              ),
+            ],
+          ),
         ),
       ),
       actions: [

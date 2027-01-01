@@ -25,6 +25,8 @@ class SettingsState {
     this.aiMode = AiMode.onDeviceOnly,
     this.voiceEnabled = true,
     this.voiceCleanupEnabled = true,
+    this.autoCheckUpdates = true,
+    this.autoInstallUpdates = false,
   });
 
   final AiMode aiMode;
@@ -34,15 +36,27 @@ class SettingsState {
   /// end punctuation) to transcripts before review. On by default.
   final bool voiceCleanupEnabled;
 
+  /// Checks GitHub Releases for a newer build on app start. On by default.
+  final bool autoCheckUpdates;
+
+  /// When an update is found at startup, downloads and opens its
+  /// installer automatically (Android still asks the user to confirm
+  /// the install itself). Off by default.
+  final bool autoInstallUpdates;
+
   SettingsState copyWith({
     AiMode? aiMode,
     bool? voiceEnabled,
     bool? voiceCleanupEnabled,
+    bool? autoCheckUpdates,
+    bool? autoInstallUpdates,
   }) {
     return SettingsState(
       aiMode: aiMode ?? this.aiMode,
       voiceEnabled: voiceEnabled ?? this.voiceEnabled,
       voiceCleanupEnabled: voiceCleanupEnabled ?? this.voiceCleanupEnabled,
+      autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
+      autoInstallUpdates: autoInstallUpdates ?? this.autoInstallUpdates,
     );
   }
 }

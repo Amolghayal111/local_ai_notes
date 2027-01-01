@@ -6,7 +6,11 @@ import 'package:local_ai_notes/core/config/feature_flags.dart';
 import 'package:local_ai_notes/core/logging/app_logger.dart';
 import 'package:local_ai_notes/core/providers/app_providers.dart';
 import 'package:local_ai_notes/core/services/app_notifications.dart';
+import 'package:local_ai_notes/core/services/app_permissions.dart';
+import 'package:local_ai_notes/core/services/app_update_service.dart';
 import 'package:local_ai_notes/core/services/completion_feedback.dart';
+import 'package:local_ai_notes/features/settings/application/backup_providers.dart';
+import 'package:local_ai_notes/features/settings/domain/backup_file_picker.dart';
 import 'package:local_ai_notes/core/services/phone_dialer.dart';
 import 'package:local_ai_notes/data/db/app_database.dart';
 import 'package:local_ai_notes/data/providers/notes_providers.dart';
@@ -92,6 +96,9 @@ Future<TestHarness> pumpTestApp(
   LocalModelFilePicker? localModelPicker,
   CompletionFeedback? completionFeedback,
   AppNotifications? appNotifications,
+  AppPermissionsService? appPermissions,
+  AppUpdateService? appUpdateService,
+  BackupFilePicker? backupFilePicker,
 }) async {
   final h = harness ?? createTestHarness();
   await tester.pumpWidget(
@@ -131,6 +138,15 @@ Future<TestHarness> pumpTestApp(
         ),
         appNotificationsProvider.overrideWithValue(
           appNotifications ?? FakeAppNotifications(),
+        ),
+        appPermissionsProvider.overrideWithValue(
+          appPermissions ?? FakeAppPermissionsService(),
+        ),
+        appUpdateServiceProvider.overrideWithValue(
+          appUpdateService ?? FakeAppUpdateService(),
+        ),
+        backupFilePickerProvider.overrideWithValue(
+          backupFilePicker ?? FakeBackupFilePicker(),
         ),
       ],
       child: const LocalAiNotesApp(),

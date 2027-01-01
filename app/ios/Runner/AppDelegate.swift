@@ -1,3 +1,4 @@
+import AVFoundation
 import AudioToolbox
 import Flutter
 import UIKit
@@ -58,6 +59,40 @@ import UserNotifications
             center.add(request, withCompletionHandler: nil)
           }
           result(nil)
+        } else if call.method == "getPermissionStatuses" {
+          let microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+          UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let notifications =
+              settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            result([
+              "microphone": microphone,
+              "notifications": notifications,
+              "installApps": false,
+              "vibrate": true,
+              "internet": true,
+            ])
+          }
+        } else if call.method == "requestPermission" {
+          let args = call.arguments as? [String: Any]
+          let name = args?["name"] as? String ?? ""
+          if name == "microphone" {
+            AVCaptureDevice.requestAccess(for: .audio) { granted in result(granted) }
+          } else if name == "notifications" {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+              result(granted)
+            }
+          } else {
+            result(false)
+          }
+        } else if call.method == "openAppSettings" {
+          if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+          }
+          result(nil)
+        } else if call.method == "getAbi" {
+          result("arm64")
+        } else if call.method == "installApk" {
+          result(FlutterError(code: "unsupported", message: "In-app installs are Android-only", details: nil))
         } else {
           result(FlutterMethodNotImplemented)
         }

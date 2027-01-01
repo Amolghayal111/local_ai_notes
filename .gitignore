@@ -15,3 +15,7 @@ build/
 # Local env / secrets
 *.env
 .env.*
+
+# Locally kept release APKs (published via GitHub Releases, not in git)
+release_apk/
+

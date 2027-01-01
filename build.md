@@ -469,6 +469,17 @@
 
 ---
 
+### Update (2027-01-01) — Encrypted notes DB, file backup save/import, update checks, permissions manager, workspace cleanup
+
+- **Notes encrypted at rest:** the Drift/SQLite file now uses the SQLCipher 4 build of `package:sqlite3` (build hook `source: sqlcipher4` in pubspec) with a random 32-byte key stored in `flutter_secure_storage`. Existing plaintext databases migrate in place on first open (`sqlcipher_export`, verified before swap; host migration test + emulator upgrade test: header changed from `SQLite format 3` to ciphertext, note intact after relaunch). If secure storage is unavailable the app falls back to a plain file rather than failing to start. In-memory test DBs unaffected. `sqlcipher_flutter_libs` was tried first and removed (0.7 is a no-op shim for sqlite3 3.x).
+- **Backup JSON as files:** Export now saves `local-ai-notes-backup.json` through the system save dialog (copy-to-clipboard dialog remains the fallback when the save is cancelled/unavailable); Import dialog gained **Import from JSON file** (system picker, `.json`) alongside paste. New `BackupFilePicker` interface + plugin impl, faked in tests.
+- **App updates (Settings → App updates):** manual *Check for updates* against the GitHub Releases API (now that the repo is public), **auto-check on startup** checkbox (on by default) and **install automatically** checkbox (off by default; downloads the matching-ABI release APK and opens the installer — Android still confirms). New `AppUpdateService` + native `installApk` (FileProvider) + `getAbi`; startup check runs once from the app root. Settings switches are in-memory like existing settings (reset on restart).
+- **Phone & permissions (Settings):** one container listing every permission the app uses — Microphone, Notifications, Install updates, Vibration, Internet — each with live Granted/Not granted status. **Grant** requests runtime permissions in place; **Revoke** (and Install-updates in either state) opens system app settings. Statuses refresh on return/resume. Native bridge hardened after emulator testing (`canRequestPackageInstalls()` can throw a RemoteException there — each check is now isolated).
+- **Cleanup:** repo went **13.15 GB → 0.31 GB**. Deleted `app/build` (10.8 GB), `app/.dart_tool` (2.4 GB), the stale vendored `app/third_party/` whisper fork (194 MB, untracked, hosted plugin is used), and Gradle caches. Kept locally (gitignored `release_apk/`): only the latest **universal release APK (204.1 MB)** and **arm64 split (91.5 MB)** built from current code. After cleanup, `flutter pub get` + `flutter analyze` + tests were re-run green to prove out-of-box health, then `flutter clean` again to leave the tree lean. Signing keystore/`key.properties` untouched.
+- **Tests:** 241 total passed, analyze clean. Emulator-verified: encryption migration with data preserved, permissions statuses (Vibration/Internet Granted; microphone Grant → system dialog → Granted/Revoke flip). The real phone was disconnected mid-session, so the on-device pass used the emulator; re-check on `d4a1481a` when reconnected (debug-signed install preserves data either way).
+
+---
+
 ## Repository & Commit Log
 
 - **Remote:** `https://github.com/Amolghayal111/local_ai_notes.git` (private, default branch `main`, owner `Amolghayal111`).

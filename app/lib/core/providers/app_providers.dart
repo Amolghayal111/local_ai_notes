@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_config.dart';
 import '../logging/app_logger.dart';
 import '../services/app_notifications.dart';
+import '../services/app_permissions.dart';
+import '../services/app_update_service.dart';
 import '../services/completion_feedback.dart';
 
 /// Replaced in `main()` with the compile-time configuration and in tests with
@@ -25,4 +27,17 @@ final completionFeedbackProvider = Provider<CompletionFeedback>((ref) {
 /// Model-result notifications (transcription/generation/downloads).
 final appNotificationsProvider = Provider<AppNotifications>((ref) {
   return MethodChannelAppNotifications();
+});
+
+/// Device permission statuses/requests + APK installer bridge.
+final appPermissionsProvider = Provider<AppPermissionsService>((ref) {
+  return MethodChannelAppPermissionsService();
+});
+
+/// GitHub-release update checks + APK download/install.
+final appUpdateServiceProvider = Provider<AppUpdateService>((ref) {
+  return HttpAppUpdateService(
+    currentVersion: AppConfig.appVersion,
+    permissions: ref.read(appPermissionsProvider),
+  );
 });

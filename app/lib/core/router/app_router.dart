@@ -13,12 +13,18 @@ import '../../features/voice/presentation/voice_page.dart';
 import '../providers/app_providers.dart';
 import 'app_routes.dart';
 
+/// Root navigator key, exposed so app-level dialogs (update checks)
+/// can be shown above the router from outside the widget tree.
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>(
+  debugLabel: 'app',
+);
+
 /// Application router with a persistent bottom-navigation shell.
 ///
 /// Primary tabs live inside [StatefulShellRoute]; full-screen pages such as the
 /// note editor are declared at the root navigator so the tab bar is hidden.
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+  final rootNavigatorKey = appNavigatorKey;
   final logger = ref.read(appLoggerProvider);
 
   final router = GoRouter(

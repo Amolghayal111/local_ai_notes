@@ -24,7 +24,7 @@ dependencies:
   crypto: ^3.0.8
   llamadart: ^0.38.0
   http: ^1.7.0
-
+  sqlite3: ^3.9.5
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -35,3 +35,11 @@ flutter:
   uses-material-design: true
   assets:
     - assets/faq/faq_en.json
+
+hooks:
+  user_defines:
+    sqlite3:
+      # SQLCipher build of SQLite (via package:sqlite3 build hooks) so the
+      # notes database file is encrypted at rest with a secure-storage key.
+      source: sqlcipher4
+

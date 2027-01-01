@@ -1,13 +1,17 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:local_ai_notes/domain/assistant/assistant_action.dart';
 import 'package:local_ai_notes/core/services/app_notifications.dart';
+import 'package:local_ai_notes/core/services/app_permissions.dart';
+import 'package:local_ai_notes/core/services/app_update_service.dart';
 import 'package:local_ai_notes/core/services/completion_feedback.dart';
 import 'package:local_ai_notes/features/assistant/data/device_memory.dart';
 import 'package:local_ai_notes/features/assistant/data/local_model_store.dart';
 import 'package:local_ai_notes/features/assistant/domain/intent_model_service.dart';
 import 'package:local_ai_notes/features/assistant/domain/local_model_catalog.dart';
 import 'package:local_ai_notes/features/assistant/domain/local_model_file_picker.dart';
+import 'package:local_ai_notes/features/settings/domain/backup_file_picker.dart';
 
 /// In-memory [DeviceMemoryProvider] returning a fixed total (or `null`).
 class FakeDeviceMemoryProvider implements DeviceMemoryProvider {
@@ -236,6 +240,92 @@ class FakeAppNotifications implements AppNotifications {
   @override
   Future<void> endModelWork() async {
     endCalls++;
+  }
+}
+
+/// Records permission service calls with scripted statuses.
+class FakeAppPermissionsService implements AppPermissionsService {
+  FakeAppPermissionsService({Map<AppPermission, bool>? initialStatuses})
+    : statusMap = initialStatuses ?? {AppPermission.microphone: true};
+
+  Map<AppPermission, bool> statusMap;
+  final List<AppPermission> requested = [];
+  int openSettingsCalls = 0;
+  int installApkCalls = 0;
+  bool requestResult = true;
+  bool installResult = true;
+
+  @override
+  Future<Map<AppPermission, bool>> statuses() async => statusMap;
+
+  @override
+  Future<bool> request(AppPermission permission) async {
+    requested.add(permission);
+    statusMap[permission] = requestResult;
+    return requestResult;
+  }
+
+  @override
+  Future<void> openSettings() async {
+    openSettingsCalls++;
+  }
+
+  @override
+  Future<String> abi() async => 'arm64-v8a';
+
+  @override
+  Future<bool> installApk(String path) async {
+    installApkCalls++;
+    return installResult;
+  }
+}
+
+/// Scripted update service: returns [result] from checks, records installs.
+class FakeAppUpdateService implements AppUpdateService {
+  UpdateInfo? result;
+  bool installResult = true;
+  int checkCalls = 0;
+  int downloadCalls = 0;
+
+  @override
+  Future<UpdateInfo?> checkForUpdate() async {
+    checkCalls++;
+    return result;
+  }
+
+  @override
+  Future<bool> downloadAndInstall(
+    UpdateInfo info, {
+    void Function(int receivedBytes, int totalBytes)? onProgress,
+  }) async {
+    downloadCalls++;
+    onProgress?.call(10, 10);
+    return installResult;
+  }
+}
+
+/// Scripted backup file picker: [pathToReturn] for picks, records saves.
+class FakeBackupFilePicker implements BackupFilePicker {
+  String? contentToReturn;
+  bool saveResult = false;
+  Object? saveError;
+  int saveCalls = 0;
+  String? lastSavedName;
+  List<int>? lastSavedBytes;
+
+  @override
+  Future<String?> pickJsonContent() async => contentToReturn;
+
+  @override
+  Future<bool> saveJsonFile(String fileName, Uint8List bytes) async {
+    saveCalls++;
+    lastSavedName = fileName;
+    lastSavedBytes = bytes;
+    final error = saveError;
+    if (error != null) {
+      throw error;
+    }
+    return saveResult;
   }
 }
 
