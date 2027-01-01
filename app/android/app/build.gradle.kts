@@ -57,6 +57,11 @@ android {
 
     buildTypes {
         release {
+            // R8 minification + resource shrinking for release size.
+            // JNI entry points used by plugins are kept via their own
+            // consumer rules; Flutter/Dart code is AOT-compiled anyway.
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
