@@ -71,6 +71,23 @@ flutter run --dart-define=FEATURE_VOICE=false --dart-define=FEATURE_LOCAL_MODEL=
 flutter run --dart-define=HELP_PHONE_NUMBER="+91 98765 43210"
 ```
 
+### Release signing
+
+Release builds are signed with the developer's personal key.
+`android/key.properties` + `android/app/upload-keystore.jks` live only on
+the developer's machine (gitignored — back them up somewhere safe; losing
+them means future updates cannot reuse this signing identity).
+Certificate SHA-256:
+`DC:F8:9F:5D:48:7B:89:BB:D3:A0:42:AD:0F:E5:19:17:8E:6F:D2:32:FB:FE:7D:39:08:80:6D:8A:6D:91:11:C6`
+
+```powershell
+flutter build apk --release   # signed when key.properties exists; debug-signed otherwise
+```
+
+The GitHub v1.0.0 release carries both `local-ai-notes-v1.0.0-release.apk`
+(personal-key signed) and `local-ai-notes-v1.0.0-debug.apk` — Android
+cannot install one over the other without uninstalling first.
+
 ## Project status
 
 - **Phase 0–2** — Foundation, offline notes MVP, local assistant: complete

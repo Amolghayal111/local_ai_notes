@@ -464,6 +464,10 @@
 
 ---
 
+- **Release signing (2027-01-01):** personal keystore generated locally (`android/app/upload-keystore.jks` + `android/key.properties`, both gitignored — passwords exist only in the local `key.properties`; **back them up, losing them breaks update signing**). `build.gradle.kts` reads `key.properties` when present and falls back to debug signing otherwise, so the repo still builds anywhere. Release APK built (199.4 MB), signature verified with `apksigner` (DN `CN=Amolghayal111, O=Local AI Notes, C=IN`, SHA-256 `DC:F8:9F:5D:…:11:C6`), smoke-launched on the emulator (fresh install after signature-mismatch uninstall of the old debug build). Uploaded to the v1.0.0 GitHub Release **alongside** the debug APK; release notes updated with both assets + fingerprint. Debug/release certs differ, so switching APKs on a device requires uninstall first (export notes JSON to migrate).
+
+---
+
 ## Repository & Commit Log
 
 - **Remote:** `https://github.com/Amolghayal111/local_ai_notes.git` (private, default branch `main`, owner `Amolghayal111`).
