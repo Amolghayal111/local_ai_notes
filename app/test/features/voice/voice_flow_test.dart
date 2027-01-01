@@ -13,6 +13,7 @@ import 'package:local_ai_notes/features/voice/presentation/voice_models_page.dar
 import 'package:local_ai_notes/features/voice/presentation/voice_page.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../helpers/local_model_fakes.dart';
 import '../../helpers/test_app.dart';
 import '../../helpers/voice_fakes.dart';
 
@@ -335,7 +336,8 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    // The transcript appears in an editable form with a suggested title.
+    // The transcript goes into the note body only; the title stays empty
+    // for the user (with an add-a-title hint), never auto-filled.
     final review = find.byKey(const ValueKey('voice_review_card'));
     await _scrollVoiceTo(tester, review);
     expect(review, findsOneWidget);
@@ -344,16 +346,13 @@ void main() {
       const ValueKey('voice_transcript_field'),
     );
     final titleField = find.byKey(const ValueKey('voice_title_field'));
-    // Default cleanup polish capitalizes and adds the final period; the
-    // suggested title keeps the capitalization but drops the period.
+    // Default cleanup polish capitalizes and adds the final period.
     expect(
       tester.widget<TextField>(transcriptField).controller!.text,
       'Call the clinic tomorrow at noon.',
     );
-    expect(
-      tester.widget<TextField>(titleField).controller!.text,
-      'Call the clinic tomorrow at noon',
-    );
+    expect(tester.widget<TextField>(titleField).controller!.text, '');
+    expect(find.byKey(const ValueKey('voice_add_title_hint')), findsOneWidget);
     expect(transcriber.lastSamples!.length, 24000);
     expect(transcriber.loadedPath, '/fake/whisper_models/ggml-tiny.en.bin');
     expect(transcriber.loadedLanguage, 'en');
@@ -841,6 +840,116 @@ void main() {
     );
     expect(find.textContaining('GPL-3.0'), findsWidgets);
     expect(find.textContaining('.safetensors'), findsWidgets);
+  });
+
+  testWidgets('spoken Title and Note markers split into title and body', (
+    tester,
+  ) async {
+    final harness = createTestHarness();
+    final recorder = FakeVoiceRecorder();
+    final transcriber = FakeVoiceTranscriber()
+      ..transcript =
+          'Title: Clinic visit. Note: Bring reports and insurance card tomorrow';
+    final store = FakeVoiceModelStore(installed: ['tiny-en']);
+    final notifications = FakeAppNotifications();
+    await pumpTestApp(
+      tester,
+      harness: harness,
+      features: _voiceOn,
+      recorder: recorder,
+      transcriber: transcriber,
+      modelStore: store,
+      appNotifications: notifications,
+    );
+
+    await _openVoiceTab(tester);
+    final gesture = await _holdMic(tester, recorder);
+    recorder.emitSeconds(1.5);
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final review = find.byKey(const ValueKey('voice_review_card'));
+    await _scrollVoiceTo(tester, review);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('voice_title_field')))
+          .controller!
+          .text,
+      'Clinic visit',
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('voice_transcript_field')),
+          )
+          .controller!
+          .text,
+      'Bring reports and insurance card tomorrow.',
+    );
+
+    // Transcription completion posts a result notification.
+    expect(notifications.calls, hasLength(1));
+    expect(notifications.calls.single.title, 'Voice note transcribed');
+    expect(notifications.calls.single.body, contains('Bring reports'));
+
+    final save = find.byKey(const ValueKey('voice_save_button'));
+    await _scrollVoiceTo(tester, save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    final notes = await harness.repository.watchNotes().first;
+    expect(notes.single.note.title, 'Clinic visit');
+    expect(
+      notes.single.note.body,
+      'Bring reports and insurance card tomorrow.',
+    );
+  });
+
+  testWidgets('saving without a title prompts user to add one', (tester) async {
+    final harness = createTestHarness();
+    final recorder = FakeVoiceRecorder();
+    final transcriber = FakeVoiceTranscriber()
+      ..transcript = 'call mum about dinner plans';
+    final store = FakeVoiceModelStore(installed: ['tiny-en']);
+    await pumpTestApp(
+      tester,
+      harness: harness,
+      features: _voiceOn,
+      recorder: recorder,
+      transcriber: transcriber,
+      modelStore: store,
+    );
+
+    await _openVoiceTab(tester);
+    final gesture = await _holdMic(tester, recorder);
+    recorder.emitSeconds(1);
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final save = find.byKey(const ValueKey('voice_save_button'));
+    await _scrollVoiceTo(tester, save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    // Nothing saved yet: a title prompt dialog appears instead.
+    expect(find.text('Add a title'), findsOneWidget);
+    expect((await harness.repository.watchNotes().first), isEmpty);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('voice_title_prompt_field')),
+      'Call mum',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('voice_title_prompt_save_button')),
+    );
+    await tester.pumpAndSettle();
+
+    final notes = await harness.repository.watchNotes().first;
+    expect(notes, hasLength(1));
+    expect(notes.single.note.title, 'Call mum');
+    expect(notes.single.note.body, contains('Call mum about dinner plans'));
   });
 
   testWidgets('voice pages render a gated message when FEATURE_VOICE is off', (

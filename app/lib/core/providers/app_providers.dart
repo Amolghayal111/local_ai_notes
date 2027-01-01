@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 import '../logging/app_logger.dart';
+import '../services/app_notifications.dart';
 import '../services/completion_feedback.dart';
 
 /// Replaced in `main()` with the compile-time configuration and in tests with
@@ -19,4 +20,9 @@ final appLoggerProvider = Provider<AppLogger>((ref) {
 /// Tab-tap haptics + model-completion vibration/ting (native, ringer-aware).
 final completionFeedbackProvider = Provider<CompletionFeedback>((ref) {
   return MethodChannelCompletionFeedback();
+});
+
+/// Model-result notifications (transcription/generation/downloads).
+final appNotificationsProvider = Provider<AppNotifications>((ref) {
+  return MethodChannelAppNotifications();
 });

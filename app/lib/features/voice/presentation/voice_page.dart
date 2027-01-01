@@ -67,27 +67,64 @@ class _VoicePageState extends ConsumerState<VoicePage>
     if (transcript == null) {
       return;
     }
-    _transcriptController.text = transcript;
-    if (_titleController.text.trim().isEmpty) {
-      _titleController.text = _suggestTitle(transcript);
+    // Speech goes into the note body only. The title is filled solely
+    // when the user dictated "Title: …" (see _parseTitleAndNote);
+    // otherwise it stays empty for the user to provide.
+    final parsed = _parseTitleAndNote(transcript);
+    _transcriptController.text = parsed.body;
+    final spokenTitle = parsed.title;
+    if (spokenTitle != null &&
+        spokenTitle.isNotEmpty &&
+        _titleController.text.trim().isEmpty) {
+      _titleController.text = spokenTitle;
     }
   }
 
-  static String _suggestTitle(String transcript) {
-    final firstLine = transcript.split('\n').first.trim();
-    final withoutTrailing = firstLine.replaceAll(RegExp(r'[.!?,;:]+$'), '');
-    final words = withoutTrailing
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .toList();
-    if (words.isEmpty) {
-      return 'Voice note';
+  /// Splits a dictated "Title: X. Note: Y" transcript into title + body.
+  ///
+  /// Conservative: markers must be explicit ("title:" / "title is" and
+  /// "note:" / "notes:"). Without markers the whole transcript is the
+  /// body and there is no title.
+  static ({String? title, String body}) _parseTitleAndNote(String raw) {
+    final text = raw.trim();
+    final lower = text.toLowerCase();
+    final titleMarker = RegExp(r'\btitle\s*(?::|is)\s*').firstMatch(lower);
+    if (titleMarker == null) {
+      final noteMarker = RegExp(r'\bnotes?\s*:\s*').firstMatch(lower);
+      if (noteMarker != null) {
+        final body = text.substring(noteMarker.end).trim();
+        final prefix = text.substring(0, noteMarker.start).trim();
+        return (
+          title: null,
+          body: prefix.isEmpty ? body : '$prefix $body'.trim(),
+        );
+      }
+      return (title: null, body: text);
     }
-    var title = words.take(8).join(' ');
-    if (title.length > 48) {
-      title = title.substring(0, 48).trimRight();
+    final afterTitle = titleMarker.end;
+    final noteMarker = RegExp(r'\bnotes?\s*:\s*')
+        .firstMatch(lower.substring(afterTitle));
+    final String spokenTitle;
+    final String body;
+    if (noteMarker != null) {
+      final noteStart = afterTitle + noteMarker.start;
+      final noteBodyStart = afterTitle + noteMarker.end;
+      spokenTitle = _cleanSpokenTitle(text.substring(afterTitle, noteStart));
+      final prefix = text.substring(0, titleMarker.start).trim();
+      final noteBody = text.substring(noteBodyStart).trim();
+      body = prefix.isEmpty ? noteBody : '$prefix $noteBody'.trim();
+    } else {
+      spokenTitle = _cleanSpokenTitle(text.substring(afterTitle));
+      final prefix = text.substring(0, titleMarker.start).trim();
+      // Title-only dictation: keep the spoken words as the body too so
+      // nothing is lost; the user can still rename freely.
+      body = prefix.isEmpty ? text.substring(afterTitle).trim() : prefix;
     }
-    return title.isEmpty ? 'Voice note' : title;
+    return (title: spokenTitle.isEmpty ? null : spokenTitle, body: body);
+  }
+
+  static String _cleanSpokenTitle(String raw) {
+    return raw.trim().replaceAll(RegExp(r'[.!?,;:]+$'), '').trim();
   }
 
   void _discard() {
@@ -97,6 +134,15 @@ class _VoicePageState extends ConsumerState<VoicePage>
     _titleController.clear();
     _transcriptController.clear();
     ref.read(voiceSessionControllerProvider.notifier).discardTranscript();
+  }
+
+  /// Prompts for a title when the user tries to save without one.
+  /// Speech never invents a title; the user always provides it.
+  Future<String?> _promptForTitle() {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => const _TitlePromptDialog(),
+    );
   }
 
   Future<void> _save() async {
@@ -112,12 +158,24 @@ class _VoicePageState extends ConsumerState<VoicePage>
       );
       return;
     }
+    var title = _titleController.text.trim();
+    if (title.isEmpty) {
+      if (!mounted) {
+        return;
+      }
+      final prompted = await _promptForTitle();
+      if (prompted == null || prompted.trim().isEmpty || !mounted) {
+        return;
+      }
+      title = prompted.trim();
+      _titleController.text = title;
+    }
     setState(() => _saving = true);
     final logger = ref.read(appLoggerProvider);
     try {
       final repository = await ref.read(notesRepositoryProvider.future);
       final note = await repository.createNote(
-        title: _titleController.text.trim(),
+        title: title,
         body: transcript,
         source: NoteSource.voice,
       );
@@ -652,15 +710,32 @@ class _VoicePageState extends ConsumerState<VoicePage>
             TextField(
               key: const ValueKey('voice_title_field'),
               controller: _titleController,
+              // User edits only (never programmatic sets) drive the
+              // add-a-title hint rebuild below.
+              onChanged: (_) => setState(() {}),
               enabled: !_saving,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Title',
-                hintText: 'Voice note',
+                hintText: 'Add a title for this note',
+                helperText:
+                    'Speech never fills this automatically. Say '
+                    '"Title: … Note: …" while recording to split them.',
                 prefixIcon: Icon(Icons.title_outlined),
               ),
             ),
+            if (_titleController.text.trim().isEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Add a title before saving — your words go in the note below.',
+                key: const ValueKey('voice_add_title_hint'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
               key: const ValueKey('voice_transcript_field'),
@@ -671,9 +746,10 @@ class _VoicePageState extends ConsumerState<VoicePage>
               minLines: 6,
               maxLines: null,
               decoration: const InputDecoration(
-                labelText: 'Transcript',
+                labelText: 'Note',
                 alignLabelWithHint: true,
-                helperText: 'Edit anything before saving. Saved notes stay on this device.',
+                helperText:
+                    'Your dictated words go here. Edit anything before saving.',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -713,6 +789,75 @@ String _formatDuration(int milliseconds) {
   final minutes = totalSeconds ~/ 60;
   final seconds = (totalSeconds % 60).round();
   return '${minutes}m ${seconds}s';
+}
+
+class _TitlePromptDialog extends StatefulWidget {
+  const _TitlePromptDialog();
+
+  @override
+  State<_TitlePromptDialog> createState() => _TitlePromptDialogState();
+}
+
+class _TitlePromptDialogState extends State<_TitlePromptDialog> {
+  final TextEditingController _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = _controller.text.trim();
+    if (value.isEmpty) {
+      setState(() => _error = 'Please enter a title.');
+      return;
+    }
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add a title'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Your dictated words are saved as the note text. '
+            'Give this note a title:',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('voice_title_prompt_field'),
+            controller: _controller,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: 'Title',
+              hintText: 'e.g. Clinic reminder',
+              errorText: _error,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('voice_title_prompt_save_button'),
+          onPressed: _submit,
+          child: const Text('Save note'),
+        ),
+      ],
+    );
+  }
 }
 
 class _PrivacyBanner extends StatelessWidget {

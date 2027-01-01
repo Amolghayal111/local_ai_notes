@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/app_providers.dart';
+import '../../../core/services/app_notifications.dart';
 import '../../settings/application/settings_controller.dart';
 import '../domain/voice_model.dart';
 import '../domain/voice_recorder.dart';
@@ -317,7 +318,12 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     final store = ref.read(voiceModelStoreProvider);
     final stopwatch = Stopwatch()..start();
     var loadingModel = false;
+    var beganWork = false;
     try {
+      await ref
+          .read(appNotificationsProvider)
+          .beginModelWork('Transcribing on this device…');
+      beganWork = true;
       if (_loadedModelId != model.id) {
         loadingModel = true;
         if (_loadedModelId != null) {
@@ -401,6 +407,14 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
         noticeRevision: _noticeRevision,
       );
       unawaited(ref.read(completionFeedbackProvider).playCompletion());
+      unawaited(
+        ref
+            .read(appNotificationsProvider)
+            .showCompletion(
+              title: 'Voice note transcribed',
+              body: notificationPreview(cleaned),
+            ),
+      );
       logger.info('voice.transcribe', {
         'feature': 'voice',
         'mode': model.id,
@@ -426,6 +440,10 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
             ? VoiceNotice.modelUnavailable
             : VoiceNotice.transcriptionFailed,
       );
+    } finally {
+      if (beganWork) {
+        unawaited(ref.read(appNotificationsProvider).endModelWork());
+      }
     }
   }
 

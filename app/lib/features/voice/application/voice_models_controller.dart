@@ -104,6 +104,11 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
         totalBytes: model.sizeBytes,
       ),
     );
+    unawaited(
+      ref
+          .read(appNotificationsProvider)
+          .beginModelWork('Downloading speech model…'),
+    );
     final stopwatch = Stopwatch()..start();
     _stopwatches[modelId] = stopwatch;
     ref.read(appLoggerProvider).info('voice.model_download', {
@@ -171,6 +176,11 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
         totalBytes: model.sizeBytes,
       ),
     );
+    unawaited(
+      ref
+          .read(appNotificationsProvider)
+          .beginModelWork('Importing speech model…'),
+    );
     final stopwatch = Stopwatch()..start();
     ref.read(appLoggerProvider).info('voice.model_import', {
       'feature': 'voice',
@@ -201,6 +211,7 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
             stackTrace,
             data: {'feature': 'voice', 'mode': modelId, 'status': kind.name},
           );
+      unawaited(ref.read(appNotificationsProvider).endModelWork());
       return;
     }
     if (_disposed) {
@@ -216,6 +227,18 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
       selectedModelId: keepSelected ? selected : modelId,
     );
     unawaited(ref.read(completionFeedbackProvider).playCompletion());
+    unawaited(ref.read(appNotificationsProvider).endModelWork());
+    final importSpec = VoiceModelCatalog.byId(modelId);
+    unawaited(
+      ref
+          .read(appNotificationsProvider)
+          .showCompletion(
+            title: 'Speech model ready',
+            body:
+                '${importSpec?.displayName ?? 'Speech model'} is installed '
+                'and ready to dictate.',
+          ),
+    );
     ref.read(appLoggerProvider).info('voice.model_import', {
       'feature': 'voice',
       'mode': modelId,
@@ -230,6 +253,7 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
     if (_disposed || !state.entryFor(modelId).isDownloading) {
       return;
     }
+    unawaited(ref.read(appNotificationsProvider).endModelWork());
     _generation[modelId] = (_generation[modelId] ?? 0) + 1;
     final subscription = _subscriptions.remove(modelId);
     unawaited(_cancelSubscription(subscription));
@@ -397,6 +421,7 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
     if (_disposed || _generation[modelId] != generation) {
       return;
     }
+    unawaited(ref.read(appNotificationsProvider).endModelWork());
     _subscriptions.remove(modelId);
     _stopwatches.remove(modelId);
     final kind = switch (error) {
@@ -441,6 +466,18 @@ class VoiceModelsController extends Notifier<VoiceModelsState> {
       selectedModelId: keepSelected ? selected : modelId,
     );
     unawaited(ref.read(completionFeedbackProvider).playCompletion());
+    unawaited(ref.read(appNotificationsProvider).endModelWork());
+    final spec = VoiceModelCatalog.byId(modelId);
+    unawaited(
+      ref
+          .read(appNotificationsProvider)
+          .showCompletion(
+            title: 'Speech model ready',
+            body:
+                '${spec?.displayName ?? 'Speech model'} is installed and '
+                'ready to dictate.',
+          ),
+    );
     ref.read(appLoggerProvider).info('voice.model_download', {
       'feature': 'voice',
       'mode': modelId,

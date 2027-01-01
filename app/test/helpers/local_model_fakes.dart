@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:local_ai_notes/domain/assistant/assistant_action.dart';
+import 'package:local_ai_notes/core/services/app_notifications.dart';
 import 'package:local_ai_notes/core/services/completion_feedback.dart';
 import 'package:local_ai_notes/features/assistant/data/device_memory.dart';
 import 'package:local_ai_notes/features/assistant/data/local_model_store.dart';
@@ -210,6 +211,31 @@ class FakeCompletionFeedback implements CompletionFeedback {
   @override
   Future<void> playCompletion() async {
     completionCalls++;
+  }
+}
+
+/// Records completion notifications instead of posting real ones.
+class FakeAppNotifications implements AppNotifications {
+  final List<({String title, String body})> calls = [];
+  final List<String> begunTitles = [];
+  int endCalls = 0;
+
+  @override
+  Future<void> showCompletion({
+    required String title,
+    required String body,
+  }) async {
+    calls.add((title: title, body: body));
+  }
+
+  @override
+  Future<void> beginModelWork(String title) async {
+    begunTitles.add(title);
+  }
+
+  @override
+  Future<void> endModelWork() async {
+    endCalls++;
   }
 }
 

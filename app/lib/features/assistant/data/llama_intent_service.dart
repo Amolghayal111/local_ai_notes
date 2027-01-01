@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:llamadart/llamadart.dart';
 
 import '../../../core/logging/app_logger.dart';
+import '../../../core/services/app_notifications.dart';
 import '../../../core/services/completion_feedback.dart';
 import '../../../domain/assistant/assistant_action.dart';
 import '../domain/intent_model_service.dart';
@@ -22,6 +23,7 @@ class LlamaIntentService implements IntentModelService {
     Duration? timeout,
     this.logger,
     this.feedback,
+    this.notifications,
   }) : _timeout = timeout ?? const Duration(seconds: 30);
 
   final String _modelPath;
@@ -33,6 +35,10 @@ class LlamaIntentService implements IntentModelService {
 
   /// Optional completion feedback (vibration/ting when work finishes).
   final CompletionFeedback? feedback;
+
+  /// Optional result notifications (shown even if the user has left the
+  /// app while generation was running in the background).
+  final AppNotifications? notifications;
 
   LlamaEngine? _engine;
   Future<LlamaEngine>? _loading;
@@ -110,7 +116,10 @@ class LlamaIntentService implements IntentModelService {
     if (_disposed || input.trim().isEmpty) {
       return null;
     }
+    var beganWork = false;
     try {
+      await notifications?.beginModelWork('AI is working…');
+      beganWork = notifications != null;
       final engine = await _ensureEngine();
       if (_disposed) {
         return null;
@@ -138,6 +147,13 @@ class LlamaIntentService implements IntentModelService {
       final action = _actionFrom(json);
       if (action != null) {
         unawaited(feedback?.playCompletion() ?? Future<void>.value());
+        unawaited(
+          notifications?.showCompletion(
+                title: 'Assistant suggestion ready',
+                body: notificationPreview(action.heading),
+              ) ??
+              Future<void>.value(),
+        );
       }
       return action;
     } catch (error, stackTrace) {
@@ -149,6 +165,10 @@ class LlamaIntentService implements IntentModelService {
         data: {'feature': 'local_model'},
       );
       return null;
+    } finally {
+      if (beganWork) {
+        unawaited(notifications!.endModelWork());
+      }
     }
   }
 
@@ -161,7 +181,10 @@ class LlamaIntentService implements IntentModelService {
     final capped = trimmed.length > _maxSummarizeChars
         ? trimmed.substring(0, _maxSummarizeChars)
         : trimmed;
+    var beganWork = false;
     try {
+      await notifications?.beginModelWork('AI is working…');
+      beganWork = notifications != null;
       final engine = await _ensureEngine();
       if (_disposed) {
         return null;
@@ -195,6 +218,13 @@ class LlamaIntentService implements IntentModelService {
       final output = summary.trim();
       if (output.isNotEmpty) {
         unawaited(feedback?.playCompletion() ?? Future<void>.value());
+        unawaited(
+          notifications?.showCompletion(
+                title: 'AI summary ready',
+                body: notificationPreview(output),
+              ) ??
+              Future<void>.value(),
+        );
       }
       return output.isEmpty ? null : output;
     } catch (error, stackTrace) {
@@ -206,6 +236,10 @@ class LlamaIntentService implements IntentModelService {
         data: {'feature': 'local_model'},
       );
       return null;
+    } finally {
+      if (beganWork) {
+        unawaited(notifications!.endModelWork());
+      }
     }
   }
 

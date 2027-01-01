@@ -1,6 +1,7 @@
 import AudioToolbox
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -30,6 +31,32 @@ import UIKit
           // limitation; Android honors silent/vibrate/normal).
           UIImpactFeedbackGenerator(style: .medium).impactOccurred()
           AudioServicesPlaySystemSound(1007)
+          result(nil)
+        } else if call.method == "beginModelWork" {
+          // No foreground-service concept on iOS; authorization is
+          // requested when the first completion notification posts.
+          result(nil)
+        } else if call.method == "endModelWork" {
+          result(nil)
+        } else if call.method == "showCompletionNotification" {
+          // Best-effort local notification (iOS-unverified on this host).
+          let args = call.arguments as? [String: Any]
+          let title = args?["title"] as? String ?? "Local AI Notes"
+          let body = args?["body"] as? String ?? ""
+          let center = UNUserNotificationCenter.current()
+          center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            let request = UNNotificationRequest(
+              identifier: "model-completion-\(title.hashValue)",
+              content: content,
+              trigger: nil
+            )
+            center.add(request, withCompletionHandler: nil)
+          }
           result(nil)
         } else {
           result(FlutterMethodNotImplemented)

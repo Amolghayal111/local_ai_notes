@@ -101,6 +101,7 @@ final intentModelServiceProvider = FutureProvider<IntentModelService?>((
     path,
     logger: ref.read(appLoggerProvider),
     feedback: ref.read(completionFeedbackProvider),
+    notifications: ref.read(appNotificationsProvider),
   );
   ref.onDispose(() => unawaited(service.dispose()));
   return service;

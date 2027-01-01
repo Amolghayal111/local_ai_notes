@@ -141,6 +141,11 @@ class LocalModelController extends Notifier<LocalModelState> {
       activeModelId: spec.id,
       clearError: true,
     );
+    unawaited(
+      ref
+          .read(appNotificationsProvider)
+          .beginModelWork('Importing chat model…'),
+    );
     final logger = ref.read(appLoggerProvider);
     logger.info('ai.local_model_download', {
       'feature': 'local_model',
@@ -160,7 +165,16 @@ class LocalModelController extends Notifier<LocalModelState> {
         installedIds: Set.unmodifiable({...state.installedIds, spec.id}),
         clearError: true,
       );
+      unawaited(ref.read(appNotificationsProvider).endModelWork());
       unawaited(ref.read(completionFeedbackProvider).playCompletion());
+      unawaited(
+        ref
+            .read(appNotificationsProvider)
+            .showCompletion(
+              title: 'Chat model ready',
+              body: '${spec.displayName} is installed.',
+            ),
+      );
       logger.info('ai.local_model_download', {
         'feature': 'local_model',
         'mode': spec.id,
@@ -211,6 +225,11 @@ class LocalModelController extends Notifier<LocalModelState> {
       activeModelId: spec.id,
       clearError: true,
     );
+    unawaited(
+      ref
+          .read(appNotificationsProvider)
+          .beginModelWork('Downloading chat model…'),
+    );
     final logger = ref.read(appLoggerProvider);
     logger.info('ai.local_model_download', {
       'feature': 'local_model',
@@ -240,7 +259,16 @@ class LocalModelController extends Notifier<LocalModelState> {
           }
           _subscription = null;
           _activeSpec = null;
+          unawaited(ref.read(appNotificationsProvider).endModelWork());
           unawaited(ref.read(completionFeedbackProvider).playCompletion());
+          unawaited(
+            ref
+                .read(appNotificationsProvider)
+                .showCompletion(
+                  title: 'Chat model ready',
+                  body: '${spec.displayName} is installed.',
+                ),
+          );
           state = state.copyWith(
             status: LocalModelStatus.installed,
             activeModelId: spec.id,
@@ -276,6 +304,7 @@ class LocalModelController extends Notifier<LocalModelState> {
     if (_disposed || !state.isDownloading) {
       return;
     }
+    unawaited(ref.read(appNotificationsProvider).endModelWork());
     _generation++;
     final subscription = _subscription;
     _subscription = null;
@@ -370,6 +399,7 @@ class LocalModelController extends Notifier<LocalModelState> {
     if (_disposed || generation != _generation) {
       return;
     }
+    unawaited(ref.read(appNotificationsProvider).endModelWork());
     _subscription = null;
     final spec = _activeSpec;
     _activeSpec = null;

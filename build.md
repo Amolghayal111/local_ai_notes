@@ -454,6 +454,16 @@
 
 ---
 
+### Update (2027-01-01) — Voice title fix, working vibration/ting (VIBRATE permission was missing), completion notifications, GitHub release
+
+- **Voice title fix (primary):** dictated text now goes into the **note body only**; the title field stays empty with an “Add a title” hint (speech never auto-fills it). Saving without a title opens an “Add a title” prompt dialog instead of saving untitled. **Secondary split:** saying “Title: X. Note: Y” (also “title is…”, “notes:…”) parses into the title and body fields.
+- **Vibration root cause fixed:** the manifest was missing `VIBRATE`, so every native vibration threw. Added `VIBRATE` (+ `POST_NOTIFICATIONS`) permissions; native feedback now logs its ringer-mode branch (`AINotesFeedback`), tab taps are 40 ms, completions 120 ms; silent → nothing, vibrate → vibration only, normal → vibration + notification ting (Android). iOS limitation unchanged (no public ringer API).
+- **Notification module:** new `AppNotifications` service (method channel). Android posts `NotificationManager` notifications (low-importance “Model results” channel, big-text preview, tap opens app, Android 13+ permission requested natively); iOS posts via `UNUserNotificationCenter` (unverified here). Notifications fire on transcription success, speech/chat model download+import completion, and chat generation/summary results — including when the user has left the app (process alive in background). Previews are capped at 100 chars.
+- **Real-phone verification (`d4a1481a`):** tab taps logged `AINotesFeedback: vibrate 40ms` ×3 (permission fix works). Foreground summarize: FGS started, completion logged `completion feedback: vibrate mode` + `vibrate 120ms` (phone was in vibrate mode), notification posted (“AI summary ready”, channel `model_completion`, permission granted → importance DEFAULT/userSet). **Background test passed:** sent “summarize Clinic reminder”, pressed Home immediately; with the foreground service the work completed while backgrounded and the shade showed “AI summary ready — Just now” (`phone_background_notification.png`). Silent/normal branches share the same native `when` with per-branch logs (vibrate branch proven on device; QS-tile cycling could not be driven reliably via adb on ColorOS, so silent/normal were code-reviewed, not device-switched). Voice title behavior is covered by widget tests (dictation needs a live mic/speech, not injectable via adb). Wi-Fi restored off afterwards.
+- **Release:** v1.0.0 GitHub Release published with the debug APK attached (see commit log).
+
+---
+
 ## Repository & Commit Log
 
 - **Remote:** `https://github.com/Amolghayal111/local_ai_notes.git` (private, default branch `main`, owner `Amolghayal111`).
