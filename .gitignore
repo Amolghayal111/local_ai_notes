@@ -1,0 +1,20 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+*.log
+
+# Tool caches (in addition to app/.gitignore)
+app/android/.kotlin/
+app/android/.cxx/
+.dart_tool/
+build/
+
+# Local env / secrets
+*.env
+.env.*
+
+# Locally kept release APKs (published via GitHub Releases, not in git)
+release_apk/
