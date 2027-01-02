@@ -185,7 +185,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('Allowed for selected text only'),
+      find.textContaining('selected text only'),
       findsOneWidget,
     );
 

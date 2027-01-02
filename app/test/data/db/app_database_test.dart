@@ -24,7 +24,7 @@ Future<int> _countFts(AppDatabase db, String match) async {
 }
 
 void main() {
-  group('AppDatabase schema v1 (migration smoke test)', () {
+  group('AppDatabase schema v2 (migration smoke test)', () {
     late AppDatabase db;
 
     setUp(() {
@@ -35,17 +35,17 @@ void main() {
       await db.close();
     });
 
-    test('reports schema version 1 and enables foreign keys', () async {
-      expect(db.schemaVersion, 1);
+    test('reports schema version 2 and enables foreign keys', () async {
+      expect(db.schemaVersion, 2);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.first, 1);
+      expect(version.data.values.first, 2);
 
       await db.customSelect('SELECT 1').get();
       final fk = await db.customSelect('PRAGMA foreign_keys').getSingle();
       expect(fk.data.values.first, 1);
     });
 
-    test('creates all Phase 1 tables, indexes, triggers and FTS5', () async {
+    test('creates all tables, indexes, triggers and FTS5', () async {
       final objects = await _schemaObjects(db);
       for (final table in [
         'notes',
@@ -53,6 +53,7 @@ void main() {
         'note_tags',
         'outbox_events',
         'settings',
+        'usage_ledger',
       ]) {
         expect(objects, contains(table), reason: 'missing table $table');
       }

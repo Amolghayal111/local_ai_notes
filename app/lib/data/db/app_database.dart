@@ -78,6 +78,23 @@ class OutboxEvents extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Local mirror of cloud-AI credit movements (Phase 5, schema v2).
+/// Metadata only (reason + amounts) — never note text or results.
+@DataClassName('UsageLedgerRow')
+class UsageLedgerEntries extends Table {
+  @override
+  String get tableName => 'usage_ledger';
+
+  TextColumn get id => text()();
+  TextColumn get reason => text()();
+  IntColumn get creditsDelta => integer()();
+  IntColumn get balanceAfter => integer()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 @DataClassName('SettingRow')
 class SettingsEntries extends Table {
   @override
@@ -95,14 +112,25 @@ class SettingsEntries extends Table {
 ///
 /// Schema version 1 is Phase 1: notes, tags, note_tags, outbox_events,
 /// settings, plus FTS5 search table/triggers and helpful indexes.
-@DriftDatabase(tables: [Notes, Tags, NoteTags, OutboxEvents, SettingsEntries])
+/// Schema version 2 (Phase 5) adds the metadata-only cloud usage ledger.
+@DriftDatabase(
+  tables: [
+    Notes,
+    Tags,
+    NoteTags,
+    OutboxEvents,
+    SettingsEntries,
+    UsageLedgerEntries,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   static const int phase1SchemaVersion = 1;
+  static const int currentSchemaVersion = 2;
 
   @override
-  int get schemaVersion => phase1SchemaVersion;
+  int get schemaVersion => currentSchemaVersion;
 
   @override
   MigrationStrategy get migration {
@@ -111,6 +139,11 @@ class AppDatabase extends _$AppDatabase {
         await m.createAll();
         for (final statement in _phase1ExtraStatements) {
           await customStatement(statement);
+        }
+      },
+      onUpgrade: (Migrator m, int from, int to) async {
+        if (from < 2) {
+          await m.createTable(usageLedgerEntries);
         }
       },
       beforeOpen: (OpeningDetails details) async {

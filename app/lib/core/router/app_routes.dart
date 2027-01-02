@@ -15,6 +15,9 @@ abstract final class AppRoutes {
   /// Phase 4 chat/LLM model manager (download, import, URL).
   static const String chatModels = '/settings/chat-models';
 
+  /// Phase 5 cloud AI: sign-in, consent, credits/usage, cloud summaries.
+  static const String cloud = '/settings/cloud';
+
   /// Path for an existing note in the editor.
   static String noteEditor(String noteId) => '/note/$noteId';
 }

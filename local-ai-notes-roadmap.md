@@ -199,11 +199,12 @@ General small models:
 
 Catalog policy: pinned revision + exact size + SHA-256 + recorded license for every downloadable model; RAM tiers are minimum *detected* RAM (5 GB fastest tier, 6 GB primary/large tier). Already shipped: Notesmith-Lite-1.7B Q4_K_M (primary, LFM Open License v1.0), Qwen3-0.6B Q4_K_M, Qwen2.5-1.5B-Instruct Q4_K_M, Qwen3-1.7B Q4_K_M (Apache-2.0). Custom user GGUFs via Import/URL are magic-verified only.
 
-### Phase 5 — Cloud AI Gateway (V1)
-- [ ] FastAPI backend: auth, rate limits, credits, provider routing.
-- [ ] PII redaction + short-TTL rehydrate + redacted logs.
-- [ ] Consent UI, credit ledger, trial, usage screen.
+### Phase 5 — Cloud AI Gateway (V1) — IMPLEMENTED (production hosting pending)
+- [x] FastAPI backend: auth, rate limits, credits, provider routing.
+- [x] PII redaction + short-TTL rehydrate + redacted logs.
+- [x] Consent UI, credit ledger, trial, usage screen.
 **Exit:** opt-in cloud works; only selected text sent; credits/trial enforced.
+**Status:** Implemented 2027-01-02. Backend in `AI_Notes1/backend/` (FastAPI + SQLAlchemy; Postgres via `DATABASE_URL` in prod, SQLite in dev, optional Redis rate-limit counters): email-OTP auth with rotating refresh tokens, metadata-only credit ledger, free 100 credits/mo + one-time 1,000-credit/30-day trial, summarize charged 2/5/10 by length only on provider success, and an OpenAI-compatible provider adapter (DeepSeek default; keys server-side only) with a deterministic mock for dev/tests. PII (email/phone/PAN/Aadhaar/IFSC/Luhn-valid cards) is redacted to placeholders before the provider call and rehydrated after, mapping discarded per request; logs on both sides carry only event names + credit counts. Client: `FEATURE_CLOUD_AI` stays **off by default** and additionally requires `CLOUD_GATEWAY_URL`; Settings → Cloud AI (`/settings/cloud`) handles OTP sign-in, consent (withdraw as easy as grant), balance/trial, and the usage ledger. Assistant router order is rules → FAQ → on-device model → **cloud summarizer** → extractive fallback, sending only the chosen note's text and only with consent. Local DB schema v2 adds a metadata-only `usage_ledger` mirror. Verified: 13 backend pytest tests + live uvicorn OTP→consent→summarize smoke (mock provider), 264 Dart tests, analyze clean, debug APK builds. Not yet: real provider key/hosting/TLS/SMTP, payments (admin grant only), provider DPA/ZDR, iOS. Details in `AI_Notes1/docs/phase5-decisions.md`, `AI_Notes1/backend/README.md`, and `AI_Notes1/build.md`.
 
 ### Phase 6 — Sync (V1)
 - [ ] Outbox worker + idempotent sync + conflict handling.

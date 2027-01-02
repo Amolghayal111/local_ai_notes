@@ -483,6 +483,7 @@ class DriftNotesRepository implements NotesRepository {
       await _db.delete(_db.tags).go();
       await _db.delete(_db.outboxEvents).go();
       await _db.delete(_db.settingsEntries).go();
+      await _db.delete(_db.usageLedgerEntries).go();
     });
     _logger?.info('local_data.cleared', {'count': 1});
   }

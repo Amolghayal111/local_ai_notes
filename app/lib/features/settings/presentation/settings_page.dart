@@ -457,14 +457,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     title: const Text('Cloud AI'),
                     subtitle: Text(
                       features.cloudAi
-                          ? 'Allowed for selected text only, with personal '
-                                'details redacted before sending.'
+                          ? 'Optional opt-in: selected text only, personal '
+                                'details redacted before sending. Manage '
+                                'sign-in, consent, and credits.'
                           : 'Off in this build. Your notes never leave this '
                                 'device.',
                     ),
-                    trailing: StatusPill(
-                      label: features.cloudAi ? 'Available' : 'Off',
-                    ),
+                    trailing: features.cloudAi
+                        ? const Icon(Icons.chevron_right)
+                        : const StatusPill(label: 'Off'),
+                    onTap: features.cloudAi
+                        ? () => context.push(AppRoutes.cloud)
+                        : null,
                   ),
                 ],
               ),

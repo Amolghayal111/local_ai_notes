@@ -1,13 +1,13 @@
 # Local AI Notes — Build Log
 
-**Phase 0:** COMPLETE. **Phase 1:** COMPLETE. **Phase 2:** COMPLETE. **Phase 3:** IMPLEMENTED (Voice MVP; real-device ASR verification pending; model import/URL + info guidance added 2026-12-29). **Phase 4:** IMPLEMENTED (Smart On-Device; real 6 GB-device intent-model check pending).
+**Phase 0:** COMPLETE. **Phase 1:** COMPLETE. **Phase 2:** COMPLETE. **Phase 3:** IMPLEMENTED (Voice MVP; real-device ASR verification pending; model import/URL + info guidance added 2026-12-29). **Phase 4:** IMPLEMENTED (Smart On-Device; real 6 GB-device intent-model check pending). **Phase 5:** IMPLEMENTED (Cloud AI Gateway; production hosting/provider-key/TLS pending — see Phase 5 section below).
 
 - **Project root:** `F:\Opencode_Project1\AI_Notes1`
 - **Flutter app:** `F:\Opencode_Project1\AI_Notes1\app` (Android + iOS only)
-- **Roadmap copies:** `AI_Notes1\local-ai-notes-roadmap.md` and `F:\Opencode_Project1\local-ai-notes-roadmap.md` (Phase 0–4 checked; Phase 3 implemented with real-device ASR verification pending; Phase 4 implemented with real-device intent-model check pending; original in `C:\Users\Lenovo\.opencode\plan\` untouched)
+- **Roadmap copies:** `AI_Notes1\local-ai-notes-roadmap.md` and `F:\Opencode_Project1\local-ai-notes-roadmap.md` (Phase 0–5 checked; Phase 3 implemented with real-device ASR verification pending; Phase 4 implemented with real-device intent-model check pending; Phase 5 implemented with production hosting pending; original in `C:\Users\Lenovo\.opencode\plan\` untouched)
 - **Git repository:** `F:\Opencode_Project1\AI_Notes1` (branch `main`, remote `origin` = `https://github.com/Amolghayal111/local_ai_notes.git` — **private** repo under `Amolghayal111`). This file is the checkpoint.
 - **Commit policy:** after every successful build + test cycle (`dart format`, `flutter analyze`, `flutter test`, and APK build/smoke when applicable), update this `build.md` and commit + push to `origin/main`.
-- **Locked defaults:** offline-first, local-only MVP, no login, English-first, push-to-talk voice, on-demand models. `FEATURE_VOICE` defaults to `true` (owner decision); `FEATURE_LOCAL_MODEL` also defaults to `true` from Phase 4 (opt out with `--dart-define=FEATURE_LOCAL_MODEL=false`) — semantic search is always local, and the downloadable intent model additionally needs the 6 GB-class RAM gate plus an explicit tap. `FEATURE_CLOUD_AI` and `FEATURE_SYNC` still default `false` (Phase 5/6). The in-memory **Voice input** switch is on by default when the flag is enabled; capture only happens while the user holds/taps the talk control.
+- **Locked defaults:** offline-first, local-only MVP, no login, English-first, push-to-talk voice, on-demand models. `FEATURE_VOICE` defaults to `true` (owner decision); `FEATURE_LOCAL_MODEL` also defaults to `true` from Phase 4 (opt out with `--dart-define=FEATURE_LOCAL_MODEL=false`) — semantic search is always local, and the downloadable intent model additionally needs the 6 GB-class RAM gate plus an explicit tap. `FEATURE_CLOUD_AI` still defaults `false` (Phase 5 implemented 2027-01-02 behind the flag **plus** a `CLOUD_GATEWAY_URL` build define; without both, cloud sends nothing); `FEATURE_SYNC` still defaults `false` (Phase 6, not started). The in-memory **Voice input** switch is on by default when the flag is enabled; capture only happens while the user holds/taps the talk control.
 
 ---
 
@@ -480,6 +480,60 @@
 
 ---
 
+## Phase 5 — Cloud AI Gateway (Implemented; production hosting pending)
+
+**Goal:** opt-in cloud AI behind the owner's own gateway — FastAPI backend (auth, rate limits, credits, provider routing), PII redaction + short-TTL rehydrate, consent UI, credit ledger, trial, usage screen. Exit: opt-in cloud works; only selected text sent; credits/trial enforced. Owner decisions at phase start: email-OTP auth, generic OpenAI-compatible provider adapter, trial+free quota with **no payments yet**, backend in `AI_Notes1/backend/`, client flag default **off**. Sync (Phase 6) not started.
+
+### Delivered
+- **Backend** (`backend/gateway/`, FastAPI + SQLAlchemy 2): email OTP (6-digit, HMAC-hashed, 10-min TTL, 5 attempts, per-email/IP limits), HS256 JWT access tokens (stdlib), rotating hashed refresh tokens with family revocation on reuse; credits (free 100/mo lazy grant + one-time 1,000-credit/30-day trial, summarize 2/5/10 by length, completion 1/2, charged **only on provider success**) in a metadata-only `credit_ledger`; per-user AI rate limit 30/min (in-process, Redis counters when `REDIS_URL` set); admin grant endpoint (`X-Admin-Key`) as the no-payments top-up path. Postgres via `DATABASE_URL` in prod (`psycopg` v3), SQLite in dev; `Dockerfile` + `docker-compose.yml` (optional Redis profile). Prod startup refuses missing `JWT_SECRET`/SMTP.
+- **Redaction** (`backend/gateway/redaction.py`): email, intl/Indian phones, PAN, Aadhaar, IFSC, Luhn-valid cards → `<<TYPE_n>>` placeholders **before** the provider call (cards checked before Aadhaar; Luhn guard); mapping in-memory per request, discarded after rehydration (120 s TTL). Never persisted/logged.
+- **Provider routing** (`providers.py`): `PROVIDER_MODE=openai|mock|auto` — OpenAI-compatible `/chat/completions` adapter (DeepSeek default `deepseek-chat`, keys server-env only) plus a deterministic mock echo for dev/tests that proves redaction. App never calls providers directly.
+- **Mailer** (`mailer.py`): real SMTP in prod; dev console mailer logs the OTP (dev only — prod config validation requires SMTP).
+- **Client gating (belt and braces):** `FEATURE_CLOUD_AI` (still default `false`) **and** `CLOUD_GATEWAY_URL` define must both be set or `cloudGatewayClientProvider` is null and nothing can send. Signed-in status + consent additionally required client-side; gateway independently returns 403 without consent.
+- **Client feature** (`app/lib/features/cloud/`): `CloudGatewayClient` boundary + wire models, `HttpCloudGatewayClient` (status→error-kind mapping, 30 s timeout), `SecureCloudTokenStore` (session in `flutter_secure_storage`, key `cloud_session_v1`), `CloudController` (OTP request/verify, sign-out, consent grant/withdraw, usage reload, summarize; logs `cloud.*` with `status`/`mode` only — never email/text/tokens/results), and `CloudPage` at `/settings/cloud` (email + code fields with `cloud_*` keys, consent switch, balance/trial line, usage ledger list, last-result card). Settings cloud tile now navigates when the flag is on.
+- **Assistant step 4:** router is rules → FAQ → on-device model → **cloud summarizer** → extractive fallback (`CloudNoteSummarizer` port + `GatewayCloudSummarizer` adapter; consent-gated, failures fall back silently, only the chosen note's title+body is sent).
+- **DB schema v2:** metadata-only `usage_ledger` table (reason/creditsDelta/balanceAfter/createdAt) via v1→v2 migration; `Delete all local data` clears it; `AppDatabase.currentSchemaVersion = 2` (v1 constant retained). Drift code regenerated with plain `dart run build_runner build`.
+- **Docs:** `docs/phase5-decisions.md`, `backend/README.md` (+ `.env.example`, `.gitignore` with `!.env.example` negation), both roadmap copies (Phase 5 checked), `THIRD_PARTY_NOTICES.md` backend deps, app/root README status lines.
+
+### Verification
+| Check | Result |
+|---|---|
+| Backend tests | **13 passed** (`pytest`: redaction units incl. card/Aadhaar/Luhn, OTP trial+free=1100, consent 403, summarize charge+redact→rehydrate via mock, refresh rotation/reuse family revoke, admin key, provider-failure-charges-0, credit cost tables) |
+| Live gateway smoke | uvicorn (dev, SQLite, mock provider): `/health` ok → OTP request → code from console mailer → verify (balance 1100) → consent on → summarize sends redacted text, reply rehydrated (email/PAN restored only to user), charged 2 → balance 1098. **Caught + fixed:** ASGI `app` was a lazy `None` placeholder uvicorn cannot call → eager `create_app()` |
+| Dart tests | **264 passed** (241 prior + 23 new: wire models, controller OTP/consent/sign-out/restore/failure, HTTP status→error mapping via MockClient, assistant cloud-step routing + `GatewayCloudSummarizer` consent gate, Cloud page widget flows flag-off/unconfigured/OTP/consent-toggle, schema v2) |
+| Analyze / APK | `flutter analyze` **No issues found**; `flutter build apk --debug` success |
+| Logs | No email/note text/tokens/results in client or server logs (metadata only, by construction + log-privacy assertions) |
+
+### Phase 5 files added/changed
+| File | Change |
+|---|---|
+| `backend/gateway/{__init__,config,models,security,redaction,credits,providers,mailer,rates,main}.py` | Gateway: config, SQLAlchemy models (users/OTPs/refresh/ledger), JWT+hashing, redaction, credits, provider adapters, mailer, rate limiter, all `/v1/*` endpoints |
+| `backend/{requirements.txt,requirements-dev.txt,Dockerfile,docker-compose.yml,.env.example,.gitignore,README.md}` | Deps (incl. `psycopg[binary]`, `redis`), Docker prod shape, env template, operator docs |
+| `backend/tests/{conftest,test_redaction,test_credits,test_gateway_flow}.py` | 13 tests (TestClient + capturing mailer + mock provider) |
+| `app/lib/features/cloud/domain/cloud_gateway.dart` | Wire models, error kinds, `CloudGatewayClient` boundary |
+| `app/lib/features/cloud/data/{http_cloud_gateway_client,cloud_token_store}.dart` | HTTP client + secure-storage session store |
+| `app/lib/features/cloud/application/{cloud_state,cloud_controller,cloud_providers,cloud_assistant_summarizer}.dart` | State, controller, providers (flag+URL gated), assistant adapter |
+| `app/lib/features/cloud/presentation/cloud_page.dart` | Settings → Cloud AI page (OTP, consent, usage) |
+| `app/lib/features/assistant/domain/cloud_note_summarizer.dart` | Assistant-side port |
+| `app/lib/features/assistant/application/{local_assistant_service,assistant_providers}.dart` | Cloud step after on-device model; `cloudSummarizerProvider` |
+| `app/lib/core/config/app_config.dart` | `cloudGatewayUrl` (`CLOUD_GATEWAY_URL`) + `cloudConfigured` |
+| `app/lib/core/router/{app_routes,app_router}.dart` | `/settings/cloud` root route |
+| `app/lib/features/settings/presentation/settings_page.dart` | Cloud tile navigates when flag on |
+| `app/lib/data/db/app_database.dart` (+`.g.dart`) | Schema v2 `usage_ledger` + migration |
+| `app/lib/data/repositories/drift_notes_repository.dart` | Delete-all also clears `usage_ledger` |
+| `app/test/helpers/{cloud_fakes,test_app}.dart`, `app/test/features/cloud/*_test.dart`, `app/test/data/db/app_database_test.dart`, `app/test/app_shell_test.dart` | Fakes, harness overrides, 23 new tests, schema-v2 + tile-copy updates |
+| `docs/phase5-decisions.md`, `backend/README.md`, both roadmap copies, `THIRD_PARTY_NOTICES.md`, `README.md`, `app/README.md` | Phase 5 docs/status |
+
+### Notes, limits, and Phase 6 handoff
+- **Do not start Phase 6** (sync) without explicit owner go-ahead; `FEATURE_SYNC` remains `false`.
+- **Production blockers (owner):** real `PROVIDER_API_KEY` + hosting/TLS domain, SMTP credentials, long random `JWT_SECRET`/`ADMIN_API_KEY`, Postgres volume/backups; provider DPA/ZDR review before real user text (roadmap §8); privacy policy (Phase 7).
+- **Payments deferred:** credits come from trial/free/admin grants only; Razorpay/subscriptions are a follow-up (ledger + admin endpoint already shaped for it).
+- Cloud *chat* (`/v1/ai/complete`) exists server+client-interface but the assistant wires only cloud summaries in this cut.
+- Compose Postgres/Redis path config-checked, not booted here (SQLite dev path is tested); iOS unverified.
+- Keep `package:material_ui/material_ui.dart`, no `sqlite3_flutter_libs`, plain `dart run build_runner build`; permissive licenses only; `AppLogger` whitelist-only (no emails/note text/tokens/results/URLs/paths).
+
+---
+
 ## Repository & Commit Log
 
 - **Remote:** `https://github.com/Amolghayal111/local_ai_notes.git` (private, default branch `main`, owner `Amolghayal111`).
@@ -506,3 +560,4 @@
 | 2027-01-01 | `d52af8c` | `build(release)`: personal release signing — developer keystore generated locally (`android/key.properties` + `upload-keystore.jks`, gitignored, never committed), `build.gradle.kts` signs release builds from `key.properties` with debug fallback when absent; signed `app-release.apk` (199.4 MB) verified with `apksigner` (`CN=Amolghayal111`, SHA-256 `DC:F8:9F:5D:…:11:C6`), smoke-launched on emulator, and uploaded to the v1.0.0 GitHub Release **alongside the debug APK**; release notes + README/build.md signing docs updated. |
 | 2027-01-01 | `98895ba` | `build(release)`: size-trimmed variants — `--analyze-size` proved no bundled model (assets 131 KB; arm64 native libs ≈89 MB dominate, Dart AOT ≈9 MB); R8 `minifyEnabled` + `shrinkResources` enabled, builds obfuscated (`--obfuscate --split-debug-info=build/symbols`): **arm64 split 88.4 MB, x86_64 split 86.2 MB, armeabi-v7a split 21.2 MB** (no 32-bit llamadart libs — chat falls back gracefully), universal release 194.8 MB; all signed with the owner key (apksigner-verified), x86_64 split smoke-launched on emulator; all APKs + symbols zip uploaded to the v1.0.0 GitHub Release (universal clobbered with obfuscated build), release notes updated with asset table. |
 | 2027-01-01 | `fac4387` | `feat(security+settings)`: SQLCipher-encrypted notes DB (`sqlcipher4` hook, secure-storage key, verified in-place migration from plaintext — header no longer readable, notes intact); backup JSON **saved to file** on export (copy dialog fallback) + **Import from JSON file**; Settings → **App updates** (GitHub check, auto-check on startup + auto-install checkboxes, ABI-matched download + installer) and **Phone & permissions** container (live Granted/Not granted for microphone/notifications/install/vibrate/internet, Grant requests in place, Revoke opens system settings); workspace cleanup **13.15 GB → 0.31 GB** keeping only latest universal (204.1 MB) + arm64 (91.5 MB) release APKs in gitignored `release_apk/`; 241 tests, analyze clean; emulator-verified migration + permissions grant flow (real phone disconnected mid-session). |
+| 2027-01-02 | `PENDING_PHASE5` | `feat(cloud)`: Phase 5 Cloud AI Gateway — FastAPI backend in `backend/` (email-OTP auth + rotating refresh tokens, metadata-only credit ledger, free 100/mo + 1,000-credit/30-day trial, summarize 2/5/10 charged only on provider success, rate limits, OpenAI-compatible adapter + mock, Docker/Postgres shapes); PII redaction→rehydrate per request (email/phone/PAN/Aadhaar/IFSC/Luhn cards, discarded mapping); client behind `FEATURE_CLOUD_AI` (default off) **plus** `CLOUD_GATEWAY_URL`, secure-storage session, Settings → Cloud AI page (OTP/consent/usage), assistant router step 4 cloud summarizer with extractive fallback, DB schema v2 `usage_ledger`; 13 backend tests + live uvicorn smoke, 264 Dart tests, analyze clean, debug APK builds; `docs/phase5-decisions.md` + backend README; production hosting/provider key/payments pending. |

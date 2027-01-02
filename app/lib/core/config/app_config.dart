@@ -33,6 +33,7 @@ class AppConfig {
     required this.environment,
     required this.features,
     this.helpPhoneNumber = '',
+    this.cloudGatewayUrl = '',
   });
 
   factory AppConfig.fromEnvironment() {
@@ -42,6 +43,7 @@ class AppConfig {
       ),
       features: FeatureFlags.fromEnvironment(),
       helpPhoneNumber: const String.fromEnvironment('HELP_PHONE_NUMBER'),
+      cloudGatewayUrl: const String.fromEnvironment('CLOUD_GATEWAY_URL').trim(),
     );
   }
 
@@ -60,6 +62,13 @@ class AppConfig {
   /// Optional support/help line used by the assistant's confirmed dial action.
   /// Empty by default so no build dials a number nobody configured.
   final String helpPhoneNumber;
+
+  /// Phase 5 cloud gateway base URL (`--dart-define=CLOUD_GATEWAY_URL=...`).
+  /// Empty by default: cloud AI stays unconfigured (and sends nothing)
+  /// until a gateway is set, even with `FEATURE_CLOUD_AI=true`.
+  final String cloudGatewayUrl;
+
+  bool get cloudConfigured => cloudGatewayUrl.isNotEmpty;
 
   bool get isProduction => environment == AppEnvironment.prod;
 }

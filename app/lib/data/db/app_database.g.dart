@@ -1952,6 +1952,377 @@ class SettingsEntriesCompanion extends UpdateCompanion<SettingRow> {
   }
 }
 
+class $UsageLedgerEntriesTable extends UsageLedgerEntries
+    with TableInfo<$UsageLedgerEntriesTable, UsageLedgerRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UsageLedgerEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _creditsDeltaMeta = const VerificationMeta(
+    'creditsDelta',
+  );
+  @override
+  late final GeneratedColumn<int> creditsDelta = GeneratedColumn<int>(
+    'credits_delta',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _balanceAfterMeta = const VerificationMeta(
+    'balanceAfter',
+  );
+  @override
+  late final GeneratedColumn<int> balanceAfter = GeneratedColumn<int>(
+    'balance_after',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    reason,
+    creditsDelta,
+    balanceAfter,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'usage_ledger';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UsageLedgerRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reasonMeta);
+    }
+    if (data.containsKey('credits_delta')) {
+      context.handle(
+        _creditsDeltaMeta,
+        creditsDelta.isAcceptableOrUnknown(
+          data['credits_delta']!,
+          _creditsDeltaMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_creditsDeltaMeta);
+    }
+    if (data.containsKey('balance_after')) {
+      context.handle(
+        _balanceAfterMeta,
+        balanceAfter.isAcceptableOrUnknown(
+          data['balance_after']!,
+          _balanceAfterMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_balanceAfterMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  UsageLedgerRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UsageLedgerRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+      creditsDelta: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}credits_delta'],
+      )!,
+      balanceAfter: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}balance_after'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $UsageLedgerEntriesTable createAlias(String alias) {
+    return $UsageLedgerEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class UsageLedgerRow extends DataClass implements Insertable<UsageLedgerRow> {
+  final String id;
+  final String reason;
+  final int creditsDelta;
+  final int balanceAfter;
+  final int createdAt;
+  const UsageLedgerRow({
+    required this.id,
+    required this.reason,
+    required this.creditsDelta,
+    required this.balanceAfter,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['reason'] = Variable<String>(reason);
+    map['credits_delta'] = Variable<int>(creditsDelta);
+    map['balance_after'] = Variable<int>(balanceAfter);
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  UsageLedgerEntriesCompanion toCompanion(bool nullToAbsent) {
+    return UsageLedgerEntriesCompanion(
+      id: Value(id),
+      reason: Value(reason),
+      creditsDelta: Value(creditsDelta),
+      balanceAfter: Value(balanceAfter),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory UsageLedgerRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UsageLedgerRow(
+      id: serializer.fromJson<String>(json['id']),
+      reason: serializer.fromJson<String>(json['reason']),
+      creditsDelta: serializer.fromJson<int>(json['creditsDelta']),
+      balanceAfter: serializer.fromJson<int>(json['balanceAfter']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'reason': serializer.toJson<String>(reason),
+      'creditsDelta': serializer.toJson<int>(creditsDelta),
+      'balanceAfter': serializer.toJson<int>(balanceAfter),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  UsageLedgerRow copyWith({
+    String? id,
+    String? reason,
+    int? creditsDelta,
+    int? balanceAfter,
+    int? createdAt,
+  }) => UsageLedgerRow(
+    id: id ?? this.id,
+    reason: reason ?? this.reason,
+    creditsDelta: creditsDelta ?? this.creditsDelta,
+    balanceAfter: balanceAfter ?? this.balanceAfter,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  UsageLedgerRow copyWithCompanion(UsageLedgerEntriesCompanion data) {
+    return UsageLedgerRow(
+      id: data.id.present ? data.id.value : this.id,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      creditsDelta: data.creditsDelta.present
+          ? data.creditsDelta.value
+          : this.creditsDelta,
+      balanceAfter: data.balanceAfter.present
+          ? data.balanceAfter.value
+          : this.balanceAfter,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UsageLedgerRow(')
+          ..write('id: $id, ')
+          ..write('reason: $reason, ')
+          ..write('creditsDelta: $creditsDelta, ')
+          ..write('balanceAfter: $balanceAfter, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, reason, creditsDelta, balanceAfter, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UsageLedgerRow &&
+          other.id == this.id &&
+          other.reason == this.reason &&
+          other.creditsDelta == this.creditsDelta &&
+          other.balanceAfter == this.balanceAfter &&
+          other.createdAt == this.createdAt);
+}
+
+class UsageLedgerEntriesCompanion extends UpdateCompanion<UsageLedgerRow> {
+  final Value<String> id;
+  final Value<String> reason;
+  final Value<int> creditsDelta;
+  final Value<int> balanceAfter;
+  final Value<int> createdAt;
+  final Value<int> rowid;
+  const UsageLedgerEntriesCompanion({
+    this.id = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.creditsDelta = const Value.absent(),
+    this.balanceAfter = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  UsageLedgerEntriesCompanion.insert({
+    required String id,
+    required String reason,
+    required int creditsDelta,
+    required int balanceAfter,
+    required int createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       reason = Value(reason),
+       creditsDelta = Value(creditsDelta),
+       balanceAfter = Value(balanceAfter),
+       createdAt = Value(createdAt);
+  static Insertable<UsageLedgerRow> custom({
+    Expression<String>? id,
+    Expression<String>? reason,
+    Expression<int>? creditsDelta,
+    Expression<int>? balanceAfter,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (reason != null) 'reason': reason,
+      if (creditsDelta != null) 'credits_delta': creditsDelta,
+      if (balanceAfter != null) 'balance_after': balanceAfter,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  UsageLedgerEntriesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? reason,
+    Value<int>? creditsDelta,
+    Value<int>? balanceAfter,
+    Value<int>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return UsageLedgerEntriesCompanion(
+      id: id ?? this.id,
+      reason: reason ?? this.reason,
+      creditsDelta: creditsDelta ?? this.creditsDelta,
+      balanceAfter: balanceAfter ?? this.balanceAfter,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (creditsDelta.present) {
+      map['credits_delta'] = Variable<int>(creditsDelta.value);
+    }
+    if (balanceAfter.present) {
+      map['balance_after'] = Variable<int>(balanceAfter.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UsageLedgerEntriesCompanion(')
+          ..write('id: $id, ')
+          ..write('reason: $reason, ')
+          ..write('creditsDelta: $creditsDelta, ')
+          ..write('balanceAfter: $balanceAfter, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1962,6 +2333,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SettingsEntriesTable settingsEntries = $SettingsEntriesTable(
     this,
   );
+  late final $UsageLedgerEntriesTable usageLedgerEntries =
+      $UsageLedgerEntriesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1972,6 +2345,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     noteTags,
     outboxEvents,
     settingsEntries,
+    usageLedgerEntries,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -3463,6 +3837,228 @@ typedef $$SettingsEntriesTableProcessedTableManager =
       SettingRow,
       PrefetchHooks Function()
     >;
+typedef $$UsageLedgerEntriesTableCreateCompanionBuilder =
+    UsageLedgerEntriesCompanion Function({
+      required String id,
+      required String reason,
+      required int creditsDelta,
+      required int balanceAfter,
+      required int createdAt,
+      Value<int> rowid,
+    });
+typedef $$UsageLedgerEntriesTableUpdateCompanionBuilder =
+    UsageLedgerEntriesCompanion Function({
+      Value<String> id,
+      Value<String> reason,
+      Value<int> creditsDelta,
+      Value<int> balanceAfter,
+      Value<int> createdAt,
+      Value<int> rowid,
+    });
+
+class $$UsageLedgerEntriesTableFilterComposer
+    extends Composer<_$AppDatabase, $UsageLedgerEntriesTable> {
+  $$UsageLedgerEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get creditsDelta => $composableBuilder(
+    column: $table.creditsDelta,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get balanceAfter => $composableBuilder(
+    column: $table.balanceAfter,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$UsageLedgerEntriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $UsageLedgerEntriesTable> {
+  $$UsageLedgerEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get creditsDelta => $composableBuilder(
+    column: $table.creditsDelta,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get balanceAfter => $composableBuilder(
+    column: $table.balanceAfter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$UsageLedgerEntriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UsageLedgerEntriesTable> {
+  $$UsageLedgerEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<int> get creditsDelta => $composableBuilder(
+    column: $table.creditsDelta,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get balanceAfter => $composableBuilder(
+    column: $table.balanceAfter,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$UsageLedgerEntriesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $UsageLedgerEntriesTable,
+          UsageLedgerRow,
+          $$UsageLedgerEntriesTableFilterComposer,
+          $$UsageLedgerEntriesTableOrderingComposer,
+          $$UsageLedgerEntriesTableAnnotationComposer,
+          $$UsageLedgerEntriesTableCreateCompanionBuilder,
+          $$UsageLedgerEntriesTableUpdateCompanionBuilder,
+          (
+            UsageLedgerRow,
+            BaseReferences<
+              _$AppDatabase,
+              $UsageLedgerEntriesTable,
+              UsageLedgerRow
+            >,
+          ),
+          UsageLedgerRow,
+          PrefetchHooks Function()
+        > {
+  $$UsageLedgerEntriesTableTableManager(
+    _$AppDatabase db,
+    $UsageLedgerEntriesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UsageLedgerEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UsageLedgerEntriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UsageLedgerEntriesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<int> creditsDelta = const Value.absent(),
+                Value<int> balanceAfter = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UsageLedgerEntriesCompanion(
+                id: id,
+                reason: reason,
+                creditsDelta: creditsDelta,
+                balanceAfter: balanceAfter,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String reason,
+                required int creditsDelta,
+                required int balanceAfter,
+                required int createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => UsageLedgerEntriesCompanion.insert(
+                id: id,
+                reason: reason,
+                creditsDelta: creditsDelta,
+                balanceAfter: balanceAfter,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$UsageLedgerEntriesTable, UsageLedgerRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $UsageLedgerEntriesTable,
+                    UsageLedgerRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$UsageLedgerEntriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $UsageLedgerEntriesTable,
+      UsageLedgerRow,
+      $$UsageLedgerEntriesTableFilterComposer,
+      $$UsageLedgerEntriesTableOrderingComposer,
+      $$UsageLedgerEntriesTableAnnotationComposer,
+      $$UsageLedgerEntriesTableCreateCompanionBuilder,
+      $$UsageLedgerEntriesTableUpdateCompanionBuilder,
+      (
+        UsageLedgerRow,
+        BaseReferences<_$AppDatabase, $UsageLedgerEntriesTable, UsageLedgerRow>,
+      ),
+      UsageLedgerRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3476,4 +4072,6 @@ class $AppDatabaseManager {
       $$OutboxEventsTableTableManager(_db, _db.outboxEvents);
   $$SettingsEntriesTableTableManager get settingsEntries =>
       $$SettingsEntriesTableTableManager(_db, _db.settingsEntries);
+  $$UsageLedgerEntriesTableTableManager get usageLedgerEntries =>
+      $$UsageLedgerEntriesTableTableManager(_db, _db.usageLedgerEntries);
 }

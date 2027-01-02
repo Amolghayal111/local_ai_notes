@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/assistant/presentation/assistant_page.dart';
+import '../../features/cloud/presentation/cloud_page.dart';
 import '../../features/notes/presentation/note_editor_page.dart';
 import '../../features/notes/presentation/notes_list_page.dart';
 import '../../features/settings/presentation/chat_models_page.dart';
@@ -85,6 +86,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.models,
         name: 'models',
         builder: (context, state) => const VoiceModelsPage(),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.cloud,
+        name: 'cloud',
+        builder: (context, state) => const CloudPage(),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,

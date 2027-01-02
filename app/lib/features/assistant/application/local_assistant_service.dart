@@ -6,6 +6,7 @@ import '../../../domain/assistant/rule_parser.dart';
 import '../../../domain/entities/note.dart';
 import '../../../domain/repositories/notes_repository.dart';
 import '../../../domain/search/text_embedding.dart';
+import '../domain/cloud_note_summarizer.dart';
 import '../domain/intent_model_service.dart';
 
 /// One FAQ match from the bundled guide.
@@ -34,6 +35,7 @@ class LocalAssistantService {
     String helpPhoneNumber = '',
     this.parser = const RuleParser(),
     this.intentService,
+    this.cloudSummarizer,
   }) : _helpPhoneNumber = helpPhoneNumber.trim();
 
   final NotesRepository repository;
@@ -43,6 +45,11 @@ class LocalAssistantService {
 
   /// Optional Phase 4 intent model; `null` in deterministic-only builds.
   final IntentModelService? intentService;
+
+  /// Optional Phase 5 cloud summarizer, consulted after the on-device model
+  /// and before the extractive fallback. `null` in local-only builds, so the
+  /// offline path is unchanged when cloud AI is off or unconfigured.
+  final CloudNoteSummarizer? cloudSummarizer;
 
   static const int maxResults = 5;
 
@@ -395,6 +402,29 @@ class LocalAssistantService {
             text:
                 'AI summary of "${entry.note.displayTitle}" (on-device model)\n\n'
                 '${modelSummary.trim()}',
+            kind: AssistantReplyKind.summary,
+            notes: [entry],
+          );
+        }
+      } catch (_) {
+        // Fall through to the extractive summary.
+      }
+    }
+    // Phase 5: opt-in cloud summary after the on-device model, before the
+    // extractive fallback. Only fires when a summarizer is wired and the
+    // user has granted cloud consent; any failure falls through silently.
+    final cloud = cloudSummarizer;
+    if (cloud != null && entry.note.body.trim().isNotEmpty) {
+      try {
+        final cloudSummary = await cloud.summarizeNote(
+          title: entry.note.displayTitle,
+          body: entry.note.body,
+        );
+        if (cloudSummary != null && cloudSummary.trim().isNotEmpty) {
+          return AssistantReply(
+            text:
+                'AI summary of "${entry.note.displayTitle}" (cloud)\n\n'
+                '${cloudSummary.trim()}',
             kind: AssistantReplyKind.summary,
             notes: [entry],
           );

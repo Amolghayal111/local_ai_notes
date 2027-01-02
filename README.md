@@ -34,7 +34,7 @@ Built with Flutter (Android + iOS) for low-end phones (4–6 GB RAM class). Manu
 - With a chat model installed, the assistant can also propose actions for phrasings the rules miss and produce AI summaries of your notes — all offline, all confirmed before anything runs
 
 ### Privacy by design
-- No login, no ads, no analytics with content, no cloud required (cloud AI/sync are later phases, still off)
+- No login, no ads, no analytics with content, no cloud required (opt-in cloud AI gateway exists behind a build flag + configured gateway URL; sync is a later phase, still off)
 - Privacy-safe logging: no note text, titles, transcripts, prompts, or model output in logs — ever
 - Small haptic tick on tab taps; a gentle vibration + notification “ting” when a model finishes (respecting silent/vibrate/normal ringer mode)
 
@@ -93,7 +93,7 @@ cannot install one over the other without uninstalling first.
 - **Phase 0–2** — Foundation, offline notes MVP, local assistant: complete
 - **Phase 3** — Voice MVP (whisper.cpp dictation + model manager): implemented, real-device verified
 - **Phase 4** — Smart on-device (semantic search, RAM-gated chat models incl. Notesmith primary, model summaries): implemented, verified on a real phone
-- **Phase 5/6** (cloud AI gateway, sync): planned, intentionally not started
+- **Phase 5/6** (cloud AI gateway, sync): Phase 5 implemented (opt-in gateway in `backend/`, flag + gateway URL off by default; production hosting pending); Phase 6 sync planned, not started
 
 ## Developer
 

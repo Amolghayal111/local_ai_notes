@@ -7,10 +7,13 @@ import '../../../core/services/phone_dialer.dart';
 import '../../../data/assistant/faq_repository.dart';
 import '../../../data/providers/notes_providers.dart';
 import '../../../domain/assistant/faq_matcher.dart';
+import '../../cloud/application/cloud_assistant_summarizer.dart';
+import '../../cloud/application/cloud_providers.dart';
 import '../data/device_memory.dart';
 import '../data/llama_intent_service.dart';
 import '../data/local_model_store.dart';
 import '../data/plugin_local_model_file_picker.dart';
+import '../domain/cloud_note_summarizer.dart';
 import '../domain/intent_model_service.dart';
 import '../domain/local_model_catalog.dart';
 import '../domain/local_model_file_picker.dart';
@@ -107,20 +110,38 @@ final intentModelServiceProvider = FutureProvider<IntentModelService?>((
   return service;
 });
 
+/// Phase 5 cloud note summarizer for the assistant. Non-null only when
+/// `FEATURE_CLOUD_AI` is on, a gateway is configured, and a client exists;
+/// the summarizer itself only sends text when the user has granted consent.
+final cloudSummarizerProvider = Provider<CloudNoteSummarizer?>((ref) {
+  final client = ref.watch(cloudGatewayClientProvider);
+  if (client == null) {
+    return null;
+  }
+  final tokenStore = ref.watch(cloudTokenStoreProvider);
+  return GatewayCloudSummarizer(
+    client: client,
+    sessionProvider: tokenStore.read,
+  );
+});
+
 /// Deterministic local assistant service wired to the local repository and
 /// bundled FAQ, with the optional Phase 4 intent model consulted only
-/// after rules and FAQ miss.
+/// after rules and FAQ miss, and the optional Phase 5 cloud summarizer
+/// after the on-device model for note summaries.
 final localAssistantServiceProvider = FutureProvider<LocalAssistantService>((
   ref,
 ) async {
   final repository = await ref.watch(notesRepositoryProvider.future);
   final faqMatcher = await ref.watch(faqMatcherProvider.future);
   final intentService = await ref.watch(intentModelServiceProvider.future);
+  final cloudSummarizer = ref.watch(cloudSummarizerProvider);
   final config = ref.watch(appConfigProvider);
   return LocalAssistantService(
     repository: repository,
     faqMatcher: faqMatcher,
     helpPhoneNumber: config.helpPhoneNumber,
     intentService: intentService,
+    cloudSummarizer: cloudSummarizer,
   );
 });

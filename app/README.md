@@ -4,9 +4,11 @@ Offline-first, privacy-first notes for Android and iOS.
 
 **Status:** Phase 0 (foundation), Phase 1 (Local Notes MVP), Phase 2
 (Local Assistant), Phase 3 (Voice MVP, behind `FEATURE_VOICE`, on by
-default), and Phase 4 (Smart On-Device: semantic search/FAQ matching +
+default), Phase 4 (Smart On-Device: semantic search/FAQ matching +
 optional RAM-gated on-device intent model behind `FEATURE_LOCAL_MODEL`, on
-by default) are implemented. Automated tests, emulator smoke checks, and
+by default), and Phase 5 (opt-in Cloud AI Gateway client behind
+`FEATURE_CLOUD_AI` + `CLOUD_GATEWAY_URL`, both off/unset by default; backend
+in `../backend/`) are implemented. Automated tests, emulator smoke checks, and
 real on-device whisper.cpp transcription pass. Spoken-audio accuracy and
 intent-model inference quality/latency still need a physical device. See
 [`../build.md`](../build.md) for the phase
@@ -104,7 +106,9 @@ for the Phase 4 semantic/intent-model decisions and pending verifications.
   search still works. Delete models any time.
 - `FEATURE_VOICE` and `FEATURE_LOCAL_MODEL` default to `true` (opt out with
   `--dart-define=FEATURE_VOICE=false` / `FEATURE_LOCAL_MODEL=false`);
-  `FEATURE_CLOUD_AI` and `FEATURE_SYNC` remain off by default. No model
+  `FEATURE_CLOUD_AI` remains off by default (Phase 5: additionally needs
+`CLOUD_GATEWAY_URL` set to enable; signed-in consent is required before
+anything is sent); `FEATURE_SYNC` remains off by default. No model
   files are bundled.
 - Not yet verified: spoken-audio accuracy on a physical device (the emulator
   mic is silent) and the Dimensity 6300 / Hindi benchmark; iOS builds require

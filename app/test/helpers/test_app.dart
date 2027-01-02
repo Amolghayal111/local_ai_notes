@@ -20,12 +20,16 @@ import 'package:local_ai_notes/features/assistant/data/device_memory.dart';
 import 'package:local_ai_notes/features/assistant/data/local_model_store.dart';
 import 'package:local_ai_notes/features/assistant/domain/intent_model_service.dart';
 import 'package:local_ai_notes/features/assistant/domain/local_model_file_picker.dart';
+import 'package:local_ai_notes/features/cloud/application/cloud_providers.dart';
+import 'package:local_ai_notes/features/cloud/data/cloud_token_store.dart';
+import 'package:local_ai_notes/features/cloud/domain/cloud_gateway.dart';
 import 'package:local_ai_notes/features/voice/application/voice_providers.dart';
 import 'package:local_ai_notes/features/voice/data/voice_model_store.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_model_file_picker.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_recorder.dart';
 import 'package:local_ai_notes/features/voice/domain/voice_transcriber.dart';
 
+import 'cloud_fakes.dart';
 import 'local_model_fakes.dart';
 import 'voice_fakes.dart';
 
@@ -99,6 +103,8 @@ Future<TestHarness> pumpTestApp(
   AppPermissionsService? appPermissions,
   AppUpdateService? appUpdateService,
   BackupFilePicker? backupFilePicker,
+  CloudGatewayClient? cloudClient,
+  CloudTokenStore? cloudTokenStore,
 }) async {
   final h = harness ?? createTestHarness();
   await tester.pumpWidget(
@@ -147,6 +153,12 @@ Future<TestHarness> pumpTestApp(
         ),
         backupFilePickerProvider.overrideWithValue(
           backupFilePicker ?? FakeBackupFilePicker(),
+        ),
+        cloudGatewayClientProvider.overrideWithValue(
+          cloudClient ?? FakeCloudGatewayClient(),
+        ),
+        cloudTokenStoreProvider.overrideWithValue(
+          cloudTokenStore ?? FakeCloudTokenStore(),
         ),
       ],
       child: const LocalAiNotesApp(),

@@ -14,7 +14,7 @@ parakeet native libraries for Android arm64-v8a / armeabi-v7a (and iOS).
 Runtime and model choices are documented in `docs/phase2-decisions.md` and
 `docs/phase3-decisions.md`.
 
-Last updated: 2026-12-31 (Phase 4).
+Last updated: 2027-01-02 (Phase 5).
 
 **Phase 4 status:** the optional intent model is likewise not bundled. On
 6 GB-class devices (RAM gate) the user can explicitly download the
@@ -131,6 +131,17 @@ responsibility.
 | `flutter_lints` | 6.0.0 | BSD-3-Clause | Copyright 2013 The Flutter Authors |
 | `drift_dev` | 2.36.0 | MIT | Copyright (c) 2021 Simon Binder |
 | `build_runner` | 2.17.2 | BSD-3-Clause | Copyright 2016, the Dart project authors |
+
+## Cloud gateway backend (Phase 5, not shipped in the app)
+
+`backend/` (owner-hosted FastAPI service; the app only talks to the
+gateway, never to a provider) uses: `fastapi` (MIT), `uvicorn` (BSD-3-Clause),
+`sqlalchemy` (MIT), `pydantic` (MIT), `httpx` (BSD-3-Clause),
+`psycopg` v3 (LGPL-3.0 — server-side Postgres driver only, not linked into
+the app), `redis` (MIT, optional rate-limit counters), and dev-only
+`pytest` (MIT). Versions are pinned as floors in `backend/requirements.txt`;
+see `backend/README.md` and `docs/phase5-decisions.md`. No provider key or
+user content is stored by the gateway.
 
 ## Project-authored content
 
